@@ -1,12 +1,12 @@
 import { ArrowRight, ChevronRight, Clock3, Download, Sparkles } from 'lucide-react'
 import { StatCard } from '../../components/ui/StatCard'
 
-export function DashboardHero({ eyebrow, title, description, actions = [], accent = 'from-teal-500/12 via-white to-cyan-500/10', aside }) {
+export function DashboardHero({ eyebrow, title, description, actions = [], accent = 'from-[#115e59]/12 via-white to-cyan-500/10', aside }) {
   return (
     <section className={`app-panel-shell overflow-hidden bg-gradient-to-br ${accent} p-6 lg:p-7`}>
       <div className="grid gap-6 lg:grid-cols-[1.3fr_0.7fr] lg:items-end">
         <div className="space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-white/80 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-teal-700 dark:border-teal-500/30 dark:bg-slate-900/60 dark:text-teal-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-white/80 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-[#115e59] dark:border-teal-500/30 dark:bg-slate-900/60 dark:text-teal-300">
             <Sparkles className="h-4 w-4" />
             {eyebrow}
           </div>
@@ -23,7 +23,7 @@ export function DashboardHero({ eyebrow, title, description, actions = [], accen
                   onClick={action.onClick}
                   className={action.variant === 'secondary'
                     ? 'inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-                    : 'inline-flex items-center gap-2 rounded-2xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-teal-700'}
+                    : 'inline-flex items-center gap-2 rounded-2xl bg-[#115e59] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#134e4a]'}
                 >
                   {action.icon === 'download' ? <Download className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
                   {action.label}
@@ -121,7 +121,7 @@ export function FunnelList({ items }) {
             <div className="text-sm font-bold text-slate-900 dark:text-white">{item.value.toLocaleString('id-ID')}</div>
           </div>
           <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800">
-            <div className="h-2 rounded-full bg-gradient-to-r from-teal-500 to-cyan-500" style={{ width: `${(item.value / maxValue) * 100}%` }} />
+            <div className="h-2 rounded-full bg-gradient-to-r from-[#115e59] to-cyan-500" style={{ width: `${(item.value / maxValue) * 100}%` }} />
           </div>
         </div>
       ))}
@@ -137,11 +137,11 @@ export function ActionTiles({ items }) {
           key={item.label}
           type="button"
           onClick={item.onClick}
-          className="group rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left transition hover:border-teal-300 hover:bg-teal-50/60 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-500/40 dark:hover:bg-slate-800"
+          className="group rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left transition hover:border-[#115e59]/40 hover:bg-teal-50/60 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-[#115e59]/40 dark:hover:bg-slate-800 cursor-pointer"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="font-semibold text-slate-900 dark:text-white">{item.label}</div>
-            <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:text-teal-600 dark:group-hover:text-teal-300" />
+            <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:text-[#115e59] dark:group-hover:text-teal-300" />
           </div>
           <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">{item.description}</p>
         </button>

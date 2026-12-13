@@ -22,6 +22,11 @@ class YearlyQuestionnaire extends Model
 
     public function items(): HasMany
     {
-        return $this->hasMany(YearlyQuestionItem::class, 'yearly_questionnaire_id');
+        return $this->hasMany(YearlyQuestionItem::class, 'yearly_questionnaire_id')->orderBy('sort_order', 'asc');
+    }
+
+    public function sections(): HasMany
+    {
+        return $this->hasMany(Section::class, 'yearly_questionnaire_id')->orderBy('sort_order', 'asc');
     }
 }

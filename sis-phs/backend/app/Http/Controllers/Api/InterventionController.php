@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Indicator;
 use App\Models\Intervention;
 use App\Models\Survey;
 use Illuminate\Http\Request;
@@ -21,14 +22,24 @@ class InterventionController extends Controller
         $query = Survey::with([
             'respondent.household.village.district',
             'respondent.household.village.faskes',
+            'indicatorSummaries.indicator',
+            'summary',
             'interventions' => function ($builder) use ($user) {
-                $builder->where('kader_id', $user->id)->latest();
+                $builder->with('indicator')->where('kader_id', $user->id)->latest();
             },
         ])
         ->where('surveyor_user_id', $user->id)
-        ->where('status', 'SUBMITTED')
-        ->whereHas('answers', function ($q) {
-            $q->where('answer_text', 'N');
+        ->whereIn('status', ['SUBMITTED', 'APPROVED'])
+        ->where(function ($sub) {
+            $sub->whereHas('summary', function ($sq) {
+                $sq->where('is_iks_unhealthy', 1);
+            })
+            ->orWhereHas('indicatorSummaries', function ($iq) {
+                $iq->where('is_applicable', 1)->where('is_healthy', 0);
+            })
+            ->orWhereHas('answers', function ($aq) {
+                $aq->where('answer_text', 'N');
+            });
         });
 
         if ($tab === 'sudah') {
@@ -60,6 +71,18 @@ class InterventionController extends Controller
             $village = $household?->village;
             $district = $village ? $village->district : null;
 
+            // Extract unhealthy indicators for this survey
+            $unhealthyIndicators = $survey->indicatorSummaries
+                ? $survey->indicatorSummaries
+                    ->filter(fn ($ind) => (bool) $ind->is_applicable && ! (bool) $ind->is_healthy)
+                    ->map(fn ($ind) => [
+                        'id' => $ind->indicator_id,
+                        'name' => $ind->indicator_name ?: ($ind->indicator?->name ?? 'Indikator'),
+                    ])
+                    ->values()
+                    ->all()
+                : [];
+
             $item = [
                 'id' => $survey->id,
                 'respondentName' => $respondent?->name ?? '-',
@@ -69,15 +92,22 @@ class InterventionController extends Controller
                 'districtName' => $district->name ?? '-',
                 'puskesmasName' => ($village && $village->faskes->count() > 0) ? $village->faskes->first()->name : '-',
                 'status' => 'Tidak Sehat',
+                'unhealthyIndicators' => $unhealthyIndicators,
             ];
 
             if ($tab === 'sudah') {
                 $intervention = $survey->interventions->first();
+                $item['interventionId'] = $intervention?->id;
+                $item['indicatorId'] = $intervention?->indicator_id;
+                $item['indicatorName'] = $intervention?->indicator?->name;
                 $item['topic'] = $intervention?->topic ?? '-';
                 $item['result'] = $intervention?->result ?? '-';
                 $item['followUp'] = $intervention?->follow_up;
                 $item['nextVisitAt'] = $intervention?->next_visit_at;
                 $item['intervenedAt'] = $intervention?->created_at;
+                $item['status'] = $intervention?->status ?: $this->resolveInterventionProgressStatus($intervention);
+                $item['outcomeNotes'] = $intervention?->outcome_notes;
+                $item['resurveyId'] = $intervention?->resurvey_id;
             }
 
             return $item;
@@ -95,6 +125,7 @@ class InterventionController extends Controller
             ->with([
                 'survey.respondent.household.village.district',
                 'survey.respondent.household.village.faskes',
+                'indicator',
                 'kader',
             ])
             ->where('kader_id', $user->id)
@@ -133,40 +164,56 @@ class InterventionController extends Controller
             $now = now();
 
             $query->where(function ($builder) use ($status, $now) {
-                if ($status === 'DONE') {
-                    $builder->whereNotNull('result')
-                        ->where(function ($doneQuery) {
-                            $doneQuery->whereNull('next_visit_at')
-                                ->orWhere('follow_up', '=', '');
-                        });
+                if ($status === 'RESOLVED') {
+                    $builder->where('status', 'RESOLVED');
+                    return;
+                }
 
+                if ($status === 'DONE') {
+                    $builder->where(function ($q) {
+                        $q->where('status', 'DONE')
+                          ->orWhere(function ($doneQuery) {
+                              $doneQuery->whereNotNull('result')
+                                  ->where(function ($sub) {
+                                      $sub->whereNull('next_visit_at')->orWhere('follow_up', '=', '');
+                                  });
+                          });
+                    });
                     return;
                 }
 
                 if ($status === 'OVERDUE') {
-                    $builder->whereNotNull('next_visit_at')
-                        ->where('next_visit_at', '<', $now);
-
+                    $builder->where(function ($q) use ($now) {
+                        $q->where('status', 'OVERDUE')
+                          ->orWhere(function ($ov) use ($now) {
+                              $ov->whereNotNull('next_visit_at')->where('next_visit_at', '<', $now);
+                          });
+                    });
                     return;
                 }
 
                 if ($status === 'SCHEDULED') {
-                    $builder->whereNotNull('next_visit_at')
-                        ->where('next_visit_at', '>=', $now)
-                        ->where(function ($scheduledQuery) {
-                            $scheduledQuery->whereNull('result')
-                                ->orWhere('result', '=', '');
-                        });
-
+                    $builder->where(function ($q) use ($now) {
+                        $q->where('status', 'SCHEDULED')
+                          ->orWhere(function ($sc) use ($now) {
+                              $sc->whereNotNull('next_visit_at')
+                                 ->where('next_visit_at', '>=', $now)
+                                 ->where(fn ($sub) => $sub->whereNull('result')->orWhere('result', '=', ''));
+                          });
+                    });
                     return;
                 }
 
                 if ($status === 'ONGOING') {
-                    $builder->whereNotNull('result')
-                        ->where('result', '!=', '')
-                        ->whereNotNull('next_visit_at')
-                        ->where('next_visit_at', '>=', $now);
-
+                    $builder->where(function ($q) use ($now) {
+                        $q->where('status', 'ONGOING')
+                          ->orWhere(function ($og) use ($now) {
+                              $og->whereNotNull('result')
+                                 ->where('result', '!=', '')
+                                 ->whereNotNull('next_visit_at')
+                                 ->where('next_visit_at', '>=', $now);
+                          });
+                    });
                     return;
                 }
 
@@ -189,18 +236,29 @@ class InterventionController extends Controller
     {
         $validated = $request->validate([
             'survey_id' => 'required|uuid|exists:trx_surveys,id',
-            'topic' => 'required|string',
+            'indicator_id' => 'nullable|exists:mstr_indicators,id',
+            'topic' => 'nullable|string',
             'result' => 'required|string',
             'follow_up' => 'nullable|string',
             'next_visit_at' => 'nullable|date',
+            'status' => 'nullable|string|in:SCHEDULED,ONGOING,DONE,RESOLVED',
         ]);
+
+        if (empty($validated['topic']) && !empty($validated['indicator_id'])) {
+            $indicator = Indicator::find($validated['indicator_id']);
+            $validated['topic'] = 'Edukasi: ' . ($indicator ? $indicator->name : 'Indikator');
+        } elseif (empty($validated['topic'])) {
+            $validated['topic'] = 'Edukasi Perilaku Hidup Sehat';
+        }
 
         $survey = Survey::query()
             ->where('id', $validated['survey_id'])
             ->where('surveyor_user_id', $request->user()->id)
-            ->where('status', 'SUBMITTED')
-            ->whereHas('answers', function ($builder) {
-                $builder->where('answer_text', 'N');
+            ->whereIn('status', ['SUBMITTED', 'APPROVED'])
+            ->where(function ($sub) {
+                $sub->whereHas('summary', fn ($sq) => $sq->where('is_iks_unhealthy', 1))
+                    ->orWhereHas('indicatorSummaries', fn ($iq) => $iq->where('is_applicable', 1)->where('is_healthy', 0))
+                    ->orWhereHas('answers', fn ($aq) => $aq->where('answer_text', 'N'));
             })
             ->first();
 
@@ -217,20 +275,49 @@ class InterventionController extends Controller
             throw new HttpException(422, 'Intervensi untuk survey ini sudah pernah dicatat.');
         }
 
+        $status = $validated['status'] ?? (!empty($validated['next_visit_at']) ? 'SCHEDULED' : 'DONE');
+
         $intervention = Intervention::create([
             'id' => Str::uuid(),
             'survey_id' => $survey->id,
             'kader_id' => $request->user()->id,
+            'indicator_id' => $validated['indicator_id'] ?? null,
             'topic' => $validated['topic'],
             'result' => $validated['result'],
             'follow_up' => $validated['follow_up'] ?? null,
             'next_visit_at' => ! empty($validated['next_visit_at']) ? date('Y-m-d H:i:s', strtotime($validated['next_visit_at'])) : null,
+            'status' => $status,
         ]);
 
         return response()->json([
             'success' => true,
             'message' => 'Edukasi berhasil dicatat.',
-            'data' => $intervention,
+            'data' => $intervention->load('indicator'),
+        ], 201);
+    }
+
+    public function resolve(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'outcome_notes' => 'required|string',
+            'resurvey_id' => 'nullable|uuid|exists:trx_surveys,id',
+        ]);
+
+        $intervention = Intervention::query()
+            ->where('id', $id)
+            ->where('kader_id', $request->user()->id)
+            ->firstOrFail();
+
+        $intervention->update([
+            'status' => 'RESOLVED',
+            'outcome_notes' => $validated['outcome_notes'],
+            'resurvey_id' => $validated['resurvey_id'] ?? null,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Intervensi berhasil diselesaikan dan status diperbarui menjadi Teratasi (RESOLVED).',
+            'data' => $intervention->load(['indicator', 'resurvey']),
         ]);
     }
 
@@ -252,10 +339,14 @@ class InterventionController extends Controller
             'villageName' => $village?->name ?? '-',
             'puskesmasName' => ($village && $village->faskes->count() > 0) ? $village->faskes->first()->name : '-',
             'recordedBy' => $intervention->kader?->full_name ?? $intervention->kader?->name ?? '-',
+            'indicatorId' => $intervention->indicator_id,
+            'indicatorName' => $intervention->indicator?->name,
             'topic' => $intervention->topic,
             'result' => $intervention->result,
             'followUp' => $intervention->follow_up ?: '-',
-            'status' => $this->resolveInterventionProgressStatus($intervention),
+            'status' => $intervention->status ?: $this->resolveInterventionProgressStatus($intervention),
+            'outcomeNotes' => $intervention->outcome_notes,
+            'resurveyId' => $intervention->resurvey_id,
             'createdAt' => $intervention->created_at,
             'updatedAt' => $intervention->updated_at,
             'nextVisitAt' => $intervention->next_visit_at,
@@ -264,6 +355,10 @@ class InterventionController extends Controller
 
     private function resolveInterventionProgressStatus(Intervention $intervention): string
     {
+        if ($intervention->status === 'RESOLVED') {
+            return 'RESOLVED';
+        }
+
         if ($intervention->next_visit_at && strtotime((string) $intervention->next_visit_at) < time()) {
             return 'OVERDUE';
         }

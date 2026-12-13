@@ -18,7 +18,7 @@ export function DataTable({
     <div className="app-panel-shell overflow-hidden relative">
       {isLoading && (
         <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 z-10 flex items-center justify-center backdrop-blur-sm">
-          <div className="w-8 h-8 rounded-full border-4 border-teal-200 border-t-teal-600 animate-spin"></div>
+          <div className="w-8 h-8 rounded-full border-4 border-[#115e59]/20 border-t-[#115e59] animate-spin"></div>
         </div>
       )}
       <div className="overflow-x-auto">
@@ -26,7 +26,7 @@ export function DataTable({
           <thead>
             <tr className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700">
               {headers.map((header, i) => (
-                <th key={i} className="px-6 py-4 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <th key={i} className="px-6 py-4 text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
                   {header}
                 </th>
               ))}
@@ -37,7 +37,7 @@ export function DataTable({
               <tr>
                 <td
                   colSpan={headers.length}
-                  className="px-6 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
+                  className="px-6 py-12 text-center text-sm font-semibold text-slate-500 dark:text-slate-400"
                 >
                   {emptyState || 'Belum ada data untuk ditampilkan.'}
                 </td>
@@ -48,15 +48,15 @@ export function DataTable({
       </div>
       {meta ? (
         <div className="bg-slate-50 dark:bg-slate-900/30 px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex flex-col gap-3 md:flex-row md:items-center md:justify-between text-sm">
-          <div className="text-slate-500 dark:text-slate-400">
-            Menampilkan <span className="font-medium text-slate-800 dark:text-white">{meta.from}</span> - <span className="font-medium text-slate-800 dark:text-white">{meta.to}</span> dari <span className="font-medium text-slate-800 dark:text-white">{meta.total}</span> data
+          <div className="text-slate-600 dark:text-slate-300 font-medium">
+            Menampilkan <span className="font-bold text-slate-900 dark:text-white">{meta.from}</span> - <span className="font-bold text-slate-900 dark:text-white">{meta.to}</span> dari <span className="font-bold text-slate-900 dark:text-white">{meta.total}</span> data
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 items-center">
             <button
               type="button"
               disabled={meta.page <= 1}
               onClick={() => onPageChange && onPageChange(meta.page - 1)}
-              className="px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Prev
             </button>
@@ -81,7 +81,7 @@ export function DataTable({
               
               return pages.map((pageNumber, index) => {
                 if (pageNumber === '...') {
-                  return <span key={`gap-${index}`} className="px-1 text-slate-400">...</span>
+                  return <span key={`gap-${index}`} className="px-1.5 font-bold text-slate-400">...</span>
                 }
                 
                 return (
@@ -89,10 +89,10 @@ export function DataTable({
                     <button
                       type="button"
                       onClick={() => onPageChange && onPageChange(pageNumber)}
-                      className={`px-3 py-1 rounded-md border transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border transition-all active:scale-95 cursor-pointer font-bold ${
                         pageNumber === current
-                          ? 'bg-teal-500 border-teal-500 text-white font-medium shadow-sm'
-                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          ? 'bg-[#115e59] border-[#115e59] text-white shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {pageNumber}
@@ -105,7 +105,7 @@ export function DataTable({
               type="button"
               disabled={meta.page >= meta.totalPages}
               onClick={() => onPageChange && onPageChange(meta.page + 1)}
-              className="px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Next
             </button>
@@ -113,15 +113,15 @@ export function DataTable({
         </div>
       ) : pagination ? (
         <div className="bg-slate-50 dark:bg-slate-900/30 px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-sm">
-          <div className="text-slate-500 dark:text-slate-400">
-            Menampilkan <span className="font-medium text-slate-800 dark:text-white">1</span> - <span className="font-medium text-slate-800 dark:text-white">10</span> dari <span className="font-medium text-slate-800 dark:text-white">97</span> data
+          <div className="text-slate-600 dark:text-slate-300 font-medium">
+            Menampilkan <span className="font-bold text-slate-900 dark:text-white">1</span> - <span className="font-bold text-slate-900 dark:text-white">10</span> dari <span className="font-bold text-slate-900 dark:text-white">97</span> data
           </div>
-          <div className="flex gap-1">
-            <button className="px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">Prev</button>
-            <button className="px-3 py-1 rounded-md bg-teal-500 text-white font-medium shadow-sm">1</button>
-            <button className="px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">2</button>
-            <button className="px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">3</button>
-            <button className="px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">Next</button>
+          <div className="flex gap-1 items-center">
+            <button className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold transition-all active:scale-95 cursor-pointer">Prev</button>
+            <button className="px-3 py-1.5 rounded-lg bg-[#115e59] text-white font-bold shadow-xs cursor-pointer">1</button>
+            <button className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold transition-all active:scale-95 cursor-pointer">2</button>
+            <button className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold transition-all active:scale-95 cursor-pointer">3</button>
+            <button className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold transition-all active:scale-95 cursor-pointer">Next</button>
           </div>
         </div>
       ) : null}

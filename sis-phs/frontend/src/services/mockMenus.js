@@ -45,8 +45,8 @@ export const MOCK_ROLE_MENUS = {
       ],
     },
     {
-      title: 'Manajemen Pengguna',
-      icon: 'Users',
+      title: 'Pengaturan Sistem',
+      icon: 'Settings2',
       children: [
         { title: 'Kader Wilayah', path: '/puskesmas/users/kader' },
       ],
@@ -78,8 +78,7 @@ export const MOCK_ROLE_MENUS = {
       title: 'Survei',
       icon: 'ClipboardList',
       children: [
-        { title: 'Validasi Data', path: '/admin/surveys/validation' },
-        { title: 'Database Keluarga', path: '/admin/surveys/database' },
+        { title: 'Database Survei', path: '/admin/surveys/database' },
         { title: 'Mulai Survei Baru', path: '/kader/surveys/new' },
         { title: 'Draft Survei', path: '/kader/surveys/drafts' },
         { title: 'Riwayat Survei Saya', path: '/kader/surveys/history' },
@@ -90,8 +89,7 @@ export const MOCK_ROLE_MENUS = {
       icon: 'HeartPulse',
       children: [
         { title: 'Monitoring Intervensi', path: '/admin/surveys/interventions' },
-        { title: 'Jadwal Intervensi', path: '/kader/interventions/schedule' },
-        { title: 'Log Edukasi', path: '/kader/interventions/log' },
+        { title: 'Jadwal & Inbox Intervensi', path: '/kader/interventions/schedule' },
       ],
     },
     {
@@ -103,7 +101,7 @@ export const MOCK_ROLE_MENUS = {
         { title: 'Progress & Coverage Survey', path: '/admin/reports/survey-progress' },
         { title: 'Capaian Indikator Survey', path: '/admin/reports/survey-indicators' },
         { title: 'Rekap PHBS Kabupaten', path: '/admin/reports/phs-kabupaten' },
-        { title: 'Laporan IKS Wilayah', path: '/admin/reports/iks-wilayah' },
+        { title: 'Laporan PHS Wilayah', path: '/admin/reports/iks-wilayah' },
       ],
     },
     {
@@ -113,15 +111,7 @@ export const MOCK_ROLE_MENUS = {
         { title: 'Master Wilayah', path: '/admin/master/regions' },
         { title: 'Fasilitas Kesehatan', path: '/admin/master/faskes' },
         { title: 'Kuesioner Survei', path: '/admin/master/questions' },
-        { title: 'Algoritma Skoring', path: '/admin/master/scoring' },
-      ],
-    },
-    {
-      title: 'Manajemen Pengguna',
-      icon: 'Users',
-      children: [
-        { title: 'Pengguna Kader', path: '/admin/users/kader' },
-        { title: 'Admin Internal', path: '/admin/users/admin' },
+        { title: 'Matriks & Algoritma Skoring', path: '/admin/master/scoring' },
       ],
     },
     {
@@ -136,6 +126,8 @@ export const MOCK_ROLE_MENUS = {
       title: 'Pengaturan Sistem',
       icon: 'Settings2',
       children: [
+        { title: 'Pengguna Kader', path: '/admin/users/kader' },
+        { title: 'Admin Internal', path: '/admin/users/admin' },
         { title: 'Periode & Target Tahunan', path: '/admin/settings/periods' },
         { title: 'Manajemen Role & Menu', path: '/admin/settings/rbac' },
         { title: 'Audit Trail', path: '/admin/settings/audit' },

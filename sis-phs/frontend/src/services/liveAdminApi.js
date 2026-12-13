@@ -36,7 +36,10 @@ export async function fetchUserAdminRecords(params = {}) {
 }
 
 export async function fetchUserAdminStats() {
-  const response = await apiRequest(withQuery('/admin/users/admin', { per_page: 200 }))
+  const response = await apiRequest(withQuery('/admin/users/admin', { per_page: 1 }))
+  if (response?.summary) {
+    return response.summary
+  }
   const records = response?.data || []
 
   return {
@@ -98,7 +101,10 @@ export async function fetchUserKaderRecords(params = {}) {
 }
 
 export async function fetchUserKaderStats() {
-  const response = await apiRequest(withQuery('/admin/users/kader', { per_page: 200 }))
+  const response = await apiRequest(withQuery('/admin/users/kader', { per_page: 1 }))
+  if (response?.summary) {
+    return response.summary
+  }
   const records = response?.data || []
 
   return {

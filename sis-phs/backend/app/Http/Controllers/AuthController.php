@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\ResetPasswordRequest;
+use App\Models\User;
 use App\Services\ActivityLogService;
 use App\Services\AuthService;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,7 @@ class AuthController extends Controller
         );
 
         $this->activityLogService->log(
-            $request->user(),
+            User::query()->find($payload['user']['id']),
             'auth.login',
             'user',
             $payload['user']['id'],
@@ -49,18 +50,18 @@ class AuthController extends Controller
     {
         $user = $request->user()?->loadMissing(['role', 'district', 'puskesmas', 'village']);
 
-        return response()->json($this->authService->buildMePayload($user));
+        return response()->json([
+            ...$this->authService->buildMePayload($user),
+            'token_expires_at' => $this->authService->expiryForToken($user->currentAccessToken())?->toIso8601String(),
+        ]);
     }
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        $identity = $request->validated('email') ?: $request->validated('username');
-        abort_unless($identity, 422, 'Username atau email wajib diisi.');
-        $payload = $this->authService->createResetToken($identity);
-
+        // Password resets are performed by an administrator. Never disclose reset tokens
+        // or whether an account exists.
         return response()->json([
-            'message' => 'Token reset password berhasil dibuat untuk environment pengembangan.',
-            'data' => $payload,
+            'message' => 'Untuk mengatur ulang password, silakan hubungi administrator SIS-PHS.',
         ]);
     }
 

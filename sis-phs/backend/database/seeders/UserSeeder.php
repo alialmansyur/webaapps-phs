@@ -113,5 +113,17 @@ class UserSeeder extends Seeder
         $dinkes = User::query()->where('username', 'dinkes')->firstOrFail();
         DinkesPuskesmas::query()->updateOrCreate(['dinkes_user_id' => $dinkes->id, 'puskesmas_id' => $sukamaju->id]);
         DinkesPuskesmas::query()->updateOrCreate(['dinkes_user_id' => $dinkes->id, 'puskesmas_id' => $harapan->id]);
+
+        $kaderUser = User::query()->where('username', 'kader')->first();
+        if ($kaderUser && $kaderUser->village_id) {
+            \App\Models\KaderRegion::query()->updateOrCreate(
+                ['user_id' => $kaderUser->id, 'village_id' => $kaderUser->village_id, 'rt' => '01', 'rw' => '01'],
+                ['notes' => 'Wilayah Posyandu Melati I']
+            );
+            \App\Models\KaderRegion::query()->updateOrCreate(
+                ['user_id' => $kaderUser->id, 'village_id' => $kaderUser->village_id, 'rt' => '02', 'rw' => '01'],
+                ['notes' => 'Wilayah Posyandu Melati II']
+            );
+        }
     }
 }

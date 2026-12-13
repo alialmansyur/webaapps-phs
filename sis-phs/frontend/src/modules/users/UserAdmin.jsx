@@ -41,7 +41,7 @@ export default function UserAdmin() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedUser, setSelectedUser] = useState(null)
   const [showFormModal, setShowFormModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
@@ -185,11 +185,12 @@ export default function UserAdmin() {
         setActionModal({ open: false, type: '', record: null })
       } else if (type === 'reset') {
         const res = await resetUserAdminPassword(record.id)
-        toast.success(`Berhasil mereset password. Token reset: ${res.data?.token || '-'}`)
+        const temporaryPassword = res?.data?.temporaryPassword || res?.data?.token || '-'
+        toast.success(`Berhasil mereset password user ${record.username}. Password baru: ${temporaryPassword}`, { autoClose: 10000 })
         setActionModal({ open: false, type: '', record: null })
       }
     } catch (err) {
-      toast.error(`Gagal ${type === 'status' ? 'mengubah status' : 'mereset password'}`)
+      toast.error(`Gagal ${type === 'status' ? 'mengubah status' : 'mereset password'}. ${err?.message || ''}`)
     } finally {
       setIsSubmitting(false)
     }
@@ -209,7 +210,7 @@ export default function UserAdmin() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-6">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <ShieldCheck size={22} />
@@ -229,7 +230,7 @@ export default function UserAdmin() {
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
           <button
             type="button"
@@ -237,7 +238,7 @@ export default function UserAdmin() {
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <FileUp size={16} />
-            Import Admin
+            Import
           </button>
           <button
             type="button"
@@ -493,7 +494,7 @@ export default function UserAdmin() {
         open={actionModal.open}
         onClose={() => setActionModal({ open: false, type: '', record: null })}
         title={actionModal.type === 'status' ? "Konfirmasi Status" : "Konfirmasi Reset Password"}
-        description={actionModal.type === 'status' ? "Ubah status akses admin internal." : "Reset password admin ke token acak."}
+        description={actionModal.type === 'status' ? "Ubah status akses admin internal." : "Reset password admin ke password sementara acak."}
         size="sm"
         footer={(
           <>
@@ -511,7 +512,7 @@ export default function UserAdmin() {
               disabled={isSubmitting}
               className={`px-4 py-2.5 rounded-xl text-white text-sm font-medium transition-colors ${actionModal.type === 'status' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-red-600 hover:bg-red-700'}`}
             >
-              {isSubmitting ? 'Memproses...' : (actionModal.type === 'status' ? 'Ya, Ubah Status' : 'Ya, Reset')}
+              {isSubmitting ? 'Memproses...' : (actionModal.type === 'status' ? 'Ya, Ubah Status' : 'Ya, Reset Password')}
             </button>
           </>
         )}
@@ -520,7 +521,7 @@ export default function UserAdmin() {
           {actionModal.type === 'status' ? (
             <p>Anda akan <strong>{actionModal.record?.isActive ? 'menonaktifkan' : 'mengaktifkan'}</strong> admin <strong>{actionModal.record?.username}</strong>. Lanjutkan?</p>
           ) : (
-            <p>Password akun <strong>{actionModal.record?.username}</strong> akan direset. Anda akan menerima token baru setelah ini.</p>
+            <p>Password akun <strong>{actionModal.record?.username}</strong> akan direset ke password sementara baru, dan seluruh sesi aktif akan dicabut. Lanjutkan?</p>
           )}
         </div>
       </Modal>

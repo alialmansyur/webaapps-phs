@@ -67,6 +67,56 @@ class KaderSurveyStoreSummaryTest extends TestCase
         ]);
     }
 
+    public function test_kader_can_get_survey_history_without_relation_errors(): void
+    {
+        $roleId = $this->firstOrCreateKaderRole();
+        $periodId = $this->createActivePeriod();
+        $questionnaireId = $this->createQuestionnaire($periodId);
+        $questions = $this->createQuestionsWithOptions($questionnaireId, [
+            ['code' => 'Q-HIST-'.uniqid(), 'indicator' => 'IND-HIST-1'],
+        ]);
+
+        $kader = User::factory()->create([
+            'role_id' => $roleId,
+            'username' => 'kader_hist_'.uniqid(),
+            'full_name' => 'Kader Hist',
+            'district_id' => '320416',
+            'village_id' => '3204160001',
+        ]);
+
+        Sanctum::actingAs($kader);
+
+        // Store 1 survey
+        $this->postJson('/api/kader/surveys', [
+            'questionnaire_id' => $questionnaireId,
+            'respondent' => [
+                'no_kk' => '3172012301000100',
+                'nik' => '3172012301000200',
+                'nama' => 'Rina Hist',
+                'umur' => 28,
+                'gender' => 'P',
+                'rt' => '001',
+                'rw' => '002',
+                'alamat' => 'Jl. Hist No. 1',
+            ],
+            'responses' => [
+                [
+                    'question_item_id' => $questions[0]['item_id'],
+                    'answer' => 'Y',
+                ],
+            ],
+        ])->assertCreated();
+
+        // Call history
+        $response = $this->getJson('/api/kader/surveys/history');
+        $response->assertOk();
+        $response->assertJsonStructure([
+            'data',
+            'meta' => ['page', 'perPage', 'total', 'totalPages'],
+        ]);
+        $this->assertNotEmpty($response->json('data'));
+    }
+
     private function firstOrCreateKaderRole(): int
     {
         $existing = \DB::table('roles')->where('code', 'kader')->value('id');

@@ -46,7 +46,7 @@ export default function MasterFaskes() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   
   const [data, setData] = useState([])
   const [meta, setMeta] = useState({ page: 1, perPage: 5, total: 0, totalPages: 1 })
@@ -179,12 +179,14 @@ export default function MasterFaskes() {
     if (!selectedFaskes) return
     try {
       setIsSubmitting(true)
-      await deleteMasterFaskes(selectedFaskes.id)
+      const res = await deleteMasterFaskes(selectedFaskes.id)
+      toast.success(res?.data?.message || 'Faskes berhasil dihapus.')
       setShowDeleteModal(false)
       setSelectedFaskes(null)
       loadData()
     } catch (error) {
       console.error('Gagal menghapus data:', error)
+      toast.error(error?.response?.data?.message || 'Gagal menghapus data faskes.')
     } finally {
       setIsSubmitting(false)
     }
@@ -249,7 +251,7 @@ export default function MasterFaskes() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-6">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <Building2 size={22} />
@@ -270,7 +272,7 @@ export default function MasterFaskes() {
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
           <button
             type="button"
@@ -278,7 +280,7 @@ export default function MasterFaskes() {
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <FileUp size={16} />
-            Import Faskes
+            Import
           </button>
           <button
             type="button"

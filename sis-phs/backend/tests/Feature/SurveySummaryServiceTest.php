@@ -86,12 +86,15 @@ class SurveySummaryServiceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $periodId = \DB::table('mstr_periods')->insertGetId([
-            'year' => random_int(2031, 2040),
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $periodId = \DB::table('mstr_periods')->where('year', 2026)->value('id');
+        if (! $periodId) {
+            $periodId = \DB::table('mstr_periods')->insertGetId([
+                'year' => random_int(2200, 2900),
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         $questionnaireId = \DB::table('mstr_yearly_questionnaires')->insertGetId([
             'period_id' => $periodId,

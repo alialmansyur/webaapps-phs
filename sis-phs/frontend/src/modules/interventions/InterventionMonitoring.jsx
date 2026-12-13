@@ -1,117 +1,249 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ClipboardList, Download, Eye, RefreshCcw, UserRoundPlus, Plus, Edit, Trash2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  Ban,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  Filter,
+  HeartPulse,
+  History,
+  RefreshCcw,
+  RotateCcw,
+  Search,
+  UserCheck,
+  UserRoundPlus,
+  Users,
+  ClipboardCheck,
+  X,
+} from 'lucide-react'
 import { FilterBar } from '../../components/ui/FilterBar'
 import { DataTable } from '../../components/ui/DataTable'
 import { FilterPanel } from '../../components/ui/FilterPanel'
 import { Modal } from '../../components/ui/Modal'
+import { InterventionTableModal } from './InterventionTableModal'
 import { AdminDataPageSkeleton } from '../../components/ui/AdminDataPageSkeleton'
 import { TableActionButton } from '../../components/ui/TableActionButton'
 import { useAdminPageSkeleton } from '../../hooks/useAdminPageSkeleton'
-import { exportRowsToExcel } from '../../utils/exportExcel'
 import {
-  getInterventionStatusMeta,
-  getOperationalOptions,
-  getPriorityMeta,
-} from '../../services/operationalData'
-import { InfoBlock, SelectField, ToneBadge } from '../reports/reportComponents'
-import { toast } from 'react-toastify'
-import {
-  getAdminInterventions,
-  createAdminIntervention,
-  updateAdminIntervention,
-  deleteAdminIntervention
-} from '../../services/adminInterventions'
+  cancelCase,
+  fetchMonitoringCases,
+  fetchMonitoringOptions,
+  reassignCase,
+  reopenCase,
+} from '../../services/api/interventionsApi'
+import { getCurrentRole } from '../../services/auth'
 
 const defaultFilters = {
-  districtId: '',
+  tab: 'all',
   puskesmasId: '',
-  villageId: '',
-  kaderId: '',
+  indicatorId: '',
   status: '',
-  priority: '',
 }
 
-function formatDateTime(value) {
+function formatDate(value) {
   if (!value) return '-'
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value))
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(value))
+  } catch {
+    return value
+  }
 }
 
 export default function InterventionMonitoring() {
+  const role = getCurrentRole()
   const { isLoading: isPageLoading, triggerSkeleton } = useAdminPageSkeleton()
-  
+
   const [data, setData] = useState([])
-  const [meta, setMeta] = useState({ page: 1, perPage: 5, total: 0, totalPages: 1 })
+  const [meta, setMeta] = useState({ page: 1, perPage: 10, total: 0, totalPages: 1 })
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-  
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
-  
-  const [selectedRecord, setSelectedRecord] = useState(null)
-  
-  // Modals state
-  const [showFormModal, setShowFormModal] = useState(false)
-  const [formMode, setFormMode] = useState('add') // 'add' | 'edit' | 'assign'
-  const [formData, setFormData] = useState({ id: null, survey_id: '', kader_id: '', topic: '', result: '', follow_up: '', next_visit_at: '' })
-  const [formLoading, setFormLoading] = useState(false)
-  const [formError, setFormError] = useState(null)
+  const [showFilters, setShowFilters] = useState(false)
 
-  const [deleteRecord, setDeleteRecord] = useState(null)
-
-  const options = getOperationalOptions({
-    districtId: filters.districtId,
-    puskesmasId: filters.puskesmasId,
+  // Options from API
+  const [options, setOptions] = useState({
+    puskesmas: [],
+    kaders: [],
+    indicators: [],
   })
 
-  const activeFilterCount = Object.values(filters).filter(Boolean).length + (search ? 1 : 0)
+  // Selected for Detail Modal
+  const [selectedCase, setSelectedCase] = useState(null)
+  const [interventionModalCaseId, setInterventionModalCaseId] = useState(null)
 
-  const fetchInterventions = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await getAdminInterventions({ page, perPage: 5, search, ...filters })
-      setData(response.data || [])
-      setMeta({
-        page: response.current_page || 1,
-        perPage: response.per_page || 5,
-        total: response.total || 0,
-        totalPages: response.last_page || 1,
-        from: response.from || 0,
-        to: response.to || 0
+  // Reassign Modal State
+  const [reassigningCase, setReassigningCase] = useState(null)
+  const [selectedKaderId, setSelectedKaderId] = useState('')
+  const [reassignSubmitting, setReassignSubmitting] = useState(false)
+
+  // Cancel Modal State
+  const [cancelingCase, setCancelingCase] = useState(null)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelSubmitting, setCancelSubmitting] = useState(false)
+
+  // Reopen State
+  const [reopeningId, setReopeningId] = useState(null)
+
+  // Toast / Feedback message
+  const [feedback, setFeedback] = useState(null)
+
+  // Load lookup options
+  useEffect(() => {
+    let alive = true
+    fetchMonitoringOptions()
+      .then((res) => {
+        if (!alive) return
+        setOptions({
+          puskesmas: res.puskesmas || [],
+          kaders: res.kaders || [],
+          indicators: res.indicators || [],
+        })
       })
+      .catch((err) => console.error('Failed loading monitoring options', err))
+
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Load cases
+  const loadCases = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetchMonitoringCases({
+        page,
+        perPage: 10,
+        search,
+        tab: filters.tab,
+        puskesmasId: filters.puskesmasId,
+        indicatorId: filters.indicatorId,
+        status: filters.status,
+      })
+
+      setData(res.data || [])
+      setMeta(res.meta || { page: 1, perPage: 10, total: (res.data || []).length, totalPages: 1 })
     } catch (err) {
-      setError(err.message || 'Gagal memuat data intervensi.')
+      console.error('Failed fetching cases', err)
     } finally {
       setLoading(false)
     }
-  }, [page, search, filters])
+  }, [page, search, filters.tab, filters.puskesmasId, filters.indicatorId, filters.status])
 
   useEffect(() => {
-    fetchInterventions()
-  }, [fetchInterventions])
+    loadCases()
+  }, [loadCases])
+
+  // Reassign submit
+  const handleReassignSubmit = async (e) => {
+    e.preventDefault()
+    if (!selectedKaderId) {
+      alert('Pilih kader pengganti.')
+      return
+    }
+
+    setReassignSubmitting(true)
+    try {
+      await reassignCase(reassigningCase.id, selectedKaderId)
+      setReassigningCase(null)
+      setSelectedKaderId('')
+      setFeedback({ type: 'success', text: 'Penugasan kader berhasil diperbarui.' })
+      loadCases()
+    } catch (err) {
+      alert(err.message || 'Gagal mengubah penugasan kader.')
+    } finally {
+      setReassignSubmitting(false)
+    }
+  }
+
+  // Cancel submit
+  const handleCancelSubmit = async (e) => {
+    e.preventDefault()
+    if (!cancelReason || cancelReason.trim().length < 5) {
+      alert('Alasan pembatalan wajib diisi minimal 5 karakter.')
+      return
+    }
+
+    setCancelSubmitting(true)
+    try {
+      await cancelCase(cancelingCase.id, cancelReason.trim())
+      setCancelingCase(null)
+      setCancelReason('')
+      setFeedback({ type: 'success', text: 'Kasus intervensi berhasil dibatalkan.' })
+      loadCases()
+    } catch (err) {
+      alert(err.message || 'Gagal membatalkan kasus.')
+    } finally {
+      setCancelSubmitting(false)
+    }
+  }
+
+  // Reopen submit
+  const handleReopen = async (caseItem) => {
+    if (!confirm(`Buka kembali kasus intervensi untuk ${caseItem.respondent?.name}?`)) {
+      return
+    }
+
+    setReopeningId(caseItem.id)
+    try {
+      await reopenCase(caseItem.id)
+      setFeedback({ type: 'success', text: 'Kasus berhasil dibuka kembali.' })
+      loadCases()
+    } catch (err) {
+      alert(err.message || 'Gagal membuka kembali kasus.')
+    } finally {
+      setReopeningId(null)
+    }
+  }
+
+  // Export CSV
+  const handleExport = () => {
+    if (!data.length) {
+      alert('Tidak ada data kasus untuk diekspor.')
+      return
+    }
+
+    const headers = ['ID Kasus', 'NIK', 'Nama Responden', 'No KK', 'Puskesmas', 'Desa', 'Indikator Gagal', 'Kader Penanggung Jawab', 'Status', 'Prioritas', 'Jadwal']
+    const rows = data.map((c) => [
+      `"${c.id}"`,
+      `"${c.respondent?.nik || ''}"`,
+      `"${c.respondent?.name || ''}"`,
+      `"${c.respondent?.household?.no_kk || ''}"`,
+      `"${c.puskesmas?.name || ''}"`,
+      `"${c.respondent?.household?.village?.name || ''}"`,
+      `"${c.indicator?.name || ''}"`,
+      `"${c.assigned_kader?.full_name || c.assigned_kader?.name || 'Belum ditugaskan'}"`,
+      `"${c.status || ''}"`,
+      `"${c.priority || ''}"`,
+      `"${c.scheduled_at || ''}"`,
+    ])
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')
+    const encodedUri = encodeURI(csvContent)
+    const link = document.createElement('a')
+    link.setAttribute('href', encodedUri)
+    link.setAttribute('download', `monitoring_intervensi_${Date.now()}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
+  const handleTabChange = (tab) => {
+    setFilters((prev) => ({ ...prev, tab }))
+    setPage(1)
+  }
 
   const handleFilterChange = (key, value) => {
-    setFilters((current) => {
-      const next = { ...current, [key]: value }
-      if (key === 'districtId') {
-        next.puskesmasId = ''
-        next.villageId = ''
-        next.kaderId = ''
-      }
-      if (key === 'puskesmasId') {
-        next.villageId = ''
-        next.kaderId = ''
-      }
-      return next
-    })
+    setFilters((current) => ({ ...current, [key]: value }))
     setPage(1)
   }
 
@@ -121,147 +253,126 @@ export default function InterventionMonitoring() {
     setPage(1)
   }
 
-  const handleExport = async () => {
-    try {
-      const response = await getAdminInterventions({ page: 1, perPage: 9999, search, ...filters })
-      const exportRows = response.data || []
-      
-      exportRowsToExcel({
-        filename: 'monitoring-intervensi',
-        sheetName: 'Monitoring Intervensi',
-        columns: ['ID', 'Responden', 'Kecamatan', 'Desa', 'Puskesmas', 'Kader', 'Isu Utama', 'Prioritas', 'Status', 'Next Visit'],
-        rows: exportRows.map((row) => [
-          row.id,
-          row.householdHead,
-          row.districtName,
-          row.villageName,
-          row.puskesmasName,
-          row.kaderName,
-          row.issueSummary,
-          getPriorityMeta(row.priority).label,
-          getInterventionStatusMeta(row.status).label,
-          formatDateTime(row.nextVisitAt),
-        ]),
-      })
-    } catch (err) {
-      toast.error('Gagal mengekspor data: ' + err.message)
-    }
-  }
-
-  const openForm = (mode, record = null) => {
-    setFormMode(mode)
-    setFormError(null)
-    if (record && (mode === 'edit' || mode === 'assign')) {
-      setFormData({
-        id: record.id,
-        survey_id: record.surveyId || '',
-        kader_id: record.kaderId || '',
-        topic: record.issueSummary || '',
-        result: record.notes || '',
-        follow_up: record.followUp || '',
-        next_visit_at: record.nextVisitAt ? record.nextVisitAt.substring(0, 16) : ''
-      })
-    } else {
-      setFormData({ id: null, survey_id: '', kader_id: '', topic: '', result: '', follow_up: '', next_visit_at: '' })
-    }
-    setShowFormModal(true)
-  }
-
-  const handleSaveForm = async () => {
-    setFormLoading(true)
-    setFormError(null)
-    try {
-      if (formMode === 'add') {
-        await createAdminIntervention(formData)
-      } else {
-        await updateAdminIntervention(formData.id, formData)
-      }
-      setShowFormModal(false)
-      fetchInterventions()
-    } catch (err) {
-      setFormError(err.message || 'Terjadi kesalahan saat menyimpan data.')
-    } finally {
-      setFormLoading(false)
-    }
-  }
-
-  const handleDelete = async () => {
-    if (!deleteRecord) return
-    setFormLoading(true)
-    try {
-      await deleteAdminIntervention(deleteRecord.id)
-      setDeleteRecord(null)
-      fetchInterventions()
-    } catch (err) {
-      toast.error('Gagal menghapus: ' + err.message)
-    } finally {
-      setFormLoading(false)
-    }
-  }
+  const activeFilterCount = Object.values(filters).filter((v) => Boolean(v) && v !== 'all').length + (search ? 1 : 0)
 
   if (isPageLoading) {
     return (
       <AdminDataPageSkeleton
         title="Monitoring Intervensi"
-        description="Pantau target, progres, dan tindak lanjut."
-        icon={<ClipboardList size={22} />}
+        description="Pantau target, progres kasus intervensi, dan evaluasi hasil."
+        icon={<HeartPulse size={22} />}
         tableColumnCount={8}
-        filterFieldCount={6}
+        filterFieldCount={4}
       />
     )
   }
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      {/* Feedback Alert */}
+      {feedback && (
+        <div
+          className={`p-4 rounded-2xl flex items-center justify-between text-sm ${
+            feedback.type === 'error'
+              ? 'bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
+              : 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'error' ? <AlertTriangle size={18} /> : <CheckCircle2 size={18} />}
+            <span>{feedback.text}</span>
+          </div>
+          <button onClick={() => setFeedback(null)} className="p-1 hover:opacity-75">
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="master-primary-icon p-3">
-            <ClipboardList size={22} />
+          <div className="p-3 bg-teal-100 dark:bg-teal-500/15 text-[#115e59] dark:text-teal-300 rounded-2xl">
+            <HeartPulse size={22} />
           </div>
           <div>
             <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Monitoring Intervensi</h2>
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Pantau target dan progres intervensi.</p>
+            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+              Pengawasan kasus intervensi otomatis per indikator dari survei tidak sehat.
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => {
-              handleReset()
+              loadCases()
               triggerSkeleton()
             }}
-            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
-          <button type="button" onClick={handleExport} className="master-primary-btn px-4 py-3 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600">
+          <button
+            type="button"
+            onClick={handleExport}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#115e59] hover:bg-teal-800 text-white text-sm font-semibold transition-colors shadow-xs"
+          >
             <Download size={16} />
-            Export Monitoring
-          </button>
-          <button type="button" onClick={() => openForm('add')} className="master-primary-btn px-4 py-3 text-sm font-semibold">
-            <Plus size={16} />
-            Tambah Intervensi
+            Export CSV
           </button>
         </div>
       </div>
 
-      <div className="master-card-shell flex flex-col overflow-hidden">
+      {/* Main Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-700 pb-2">
+        {[
+          { key: 'all', label: 'Semua Kasus' },
+          { key: 'open', label: 'Belum Terjadwal (OPEN)' },
+          { key: 'scheduled', label: 'Terjadwal (SCHEDULED)' },
+          { key: 'reassess', label: 'Perlu Penilaian Ulang' },
+          { key: 'closed', label: 'Selesai / Dibatalkan' },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => handleTabChange(tab.key)}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              filters.tab === tab.key
+                ? 'bg-[#115e59] text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Table Container */}
+      <div className="bg-white dark:bg-slate-800 rounded-[2rem] border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden shadow-sm">
         <FilterBar
-          placeholder="Cari responden, ID responden, isu utama..."
+          placeholder="Cari NIK, Nama Responden, No KK, Kader..."
           onSearch={(value) => {
             setSearch(value)
             setPage(1)
           }}
-          leftSlot={<div className="text-xs font-medium text-slate-500 dark:text-slate-400">{activeFilterCount ? `${activeFilterCount} filter aktif` : 'Belum ada filter aktif'}</div>}
+          leftSlot={
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {activeFilterCount > 0 ? `${activeFilterCount} filter aktif` : 'Belum ada filter aktif'}
+            </div>
+          }
         >
           <button
             type="button"
-            onClick={handleExport}
-            className="rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            onClick={() => setShowFilters((v) => !v)}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors ${
+              showFilters
+                ? 'bg-teal-50 border-[#115e59] text-[#115e59] dark:bg-teal-950/40 dark:border-teal-700 dark:text-teal-300'
+                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+            }`}
           >
-            <Download size={14} className="mr-2 inline" />
-            Export Data
+            <Filter size={16} />
+            Filter Lanjutan
           </button>
         </FilterBar>
 
@@ -269,219 +380,419 @@ export default function InterventionMonitoring() {
           isOpen={showFilters}
           onToggle={() => setShowFilters((value) => !value)}
           onReset={handleReset}
-          description="Filter ini memudahkan admin memisahkan area dengan backlog intervensi, Prioritas Intervensi, atau distribusi beban kader."
+          description="Saring kasus intervensi berdasarkan Puskesmas, indikator masalah, atau status spesifik."
+          columns={3}
         >
-          <SelectField label="Kecamatan" value={filters.districtId} onChange={(value) => handleFilterChange('districtId', value)} options={[{ value: '', label: 'Semua Kecamatan' }, ...options.districts.map((item) => ({ value: item.id, label: item.name }))]} />
-          <SelectField label="Puskesmas" value={filters.puskesmasId} onChange={(value) => handleFilterChange('puskesmasId', value)} options={[{ value: '', label: 'Semua Puskesmas' }, ...options.puskesmas.map((item) => ({ value: item.id, label: item.name }))]} />
-          <SelectField label="Desa" value={filters.villageId} onChange={(value) => handleFilterChange('villageId', value)} options={[{ value: '', label: 'Semua Desa' }, ...options.villages.map((item) => ({ value: item.id, label: item.name }))]} />
-          <SelectField label="Kader" value={filters.kaderId} onChange={(value) => handleFilterChange('kaderId', value)} options={[{ value: '', label: 'Semua Kader' }, ...options.kaders.map((item) => ({ value: item.id, label: item.name }))]} />
+          {role === 'admin' && (
+            <SelectField
+              label="Puskesmas"
+              value={filters.puskesmasId}
+              onChange={(value) => handleFilterChange('puskesmasId', value)}
+              options={[{ value: '', label: 'Semua Puskesmas' }, ...options.puskesmas.map((p) => ({ value: String(p.id), label: p.name }))]}
+            />
+          )}
+          <SelectField
+            label="Indikator Masalah"
+            value={filters.indicatorId}
+            onChange={(value) => handleFilterChange('indicatorId', value)}
+            options={[{ value: '', label: 'Semua Indikator' }, ...options.indicators.map((ind) => ({ value: String(ind.id), label: ind.name }))]}
+          />
+          <SelectField
+            label="Status Spesifik"
+            value={filters.status}
+            onChange={(value) => handleFilterChange('status', value)}
+            options={[
+              { value: '', label: 'Semua Status' },
+              { value: 'OPEN', label: 'OPEN (Belum Terjadwal)' },
+              { value: 'SCHEDULED', label: 'SCHEDULED (Terjadwal)' },
+              { value: 'AWAITING_REASSESSMENT', label: 'AWAITING_REASSESSMENT' },
+              { value: 'RESOLVED', label: 'RESOLVED (Tuntas Sehat)' },
+              { value: 'CANCELLED', label: 'CANCELLED (Dibatalkan)' },
+            ]}
+          />
         </FilterPanel>
 
-        <div className="p-6 relative min-h-[300px]">
-          {loading ? (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50 dark:bg-slate-900/50">
-              <div className="w-8 h-8 rounded-full border-4 border-teal-200 border-t-teal-600 animate-spin"></div>
-            </div>
-          ) : error ? (
-            <div className="p-4 bg-rose-50 text-rose-600 rounded-xl dark:bg-rose-900/20 dark:text-rose-400">
-              {error}
-            </div>
-          ) : (
-            <DataTable
-              headers={['Jadwal', 'Responden Sasaran', 'Wilayah', 'Kader', 'Masalah', 'Prioritas', 'Status', 'Aksi']}
-              pagination={meta}
-              onPageChange={setPage}
-              emptyState="Belum ada target intervensi yang cocok dengan filter aktif."
-            >
-              {data.map((record) => {
-                const statusMeta = getInterventionStatusMeta(record.status)
-                const priority = getPriorityMeta(record.priority)
+        <div className="p-6">
+          <DataTable
+            headers={[
+              'Responden & NIK',
+              'Indikator Gagal',
+              'Wilayah / Puskesmas',
+              'Kader Bertanggung Jawab',
+              'Prioritas',
+              'Status Kasus',
+              'Jadwal',
+              'Aksi',
+            ]}
+            pagination={meta}
+            onPageChange={setPage}
+            emptyState="Tidak ada kasus intervensi yang cocok dengan filter."
+          >
+            {data.map((c) => {
+              const isOverdue = c.is_overdue
+              const isClosed = ['RESOLVED', 'CANCELLED', 'CORRECTED'].includes(c.status)
 
-                return (
-                  <tr key={record.id} className="align-top transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/40">
-                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
-                      <div>{formatDateTime(record.nextVisitAt)}</div>
-                      <div className="mt-1 text-xs">Last action {formatDateTime(record.lastActionAt)}</div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-slate-800 dark:text-white">{record.householdHead}</div>
-                      <div className="text-sm text-slate-500 dark:text-slate-400">{record.householdNo}</div>
-                    </td>
-                    <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">
-                      <div>{record.districtName}</div>
-                      <div className="text-slate-500 dark:text-slate-400">{record.villageName}</div>
-                      <div className="text-slate-500 dark:text-slate-400">{record.puskesmasName}</div>
-                    </td>
-                    <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{record.kaderName}</td>
-                    <td className="px-6 py-4">
-                      <div className="font-medium text-slate-800 dark:text-white">{record.issueSummary}</div>
-                      <div className="text-sm text-slate-500 dark:text-slate-400">{record.progressLabel}</div>
-                    </td>
-                    <td className="px-6 py-4"><ToneBadge tone={priority.tone}>{priority.label}</ToneBadge></td>
-                    <td className="px-6 py-4"><span className={`inline-flex rounded-xl px-3 py-1.5 text-xs font-bold ${statusMeta.tone}`}>{statusMeta.label}</span></td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 whitespace-nowrap">
-                        <TableActionButton icon={<Eye size={16} />} label="Detail" onClick={() => setSelectedRecord(record)} />
-                        <TableActionButton icon={<UserRoundPlus size={16} />} label="Assign Kader" onClick={() => openForm('assign', record)} tone="primary" />
-                        <TableActionButton icon={<Edit size={16} />} label="Edit" onClick={() => openForm('edit', record)} tone="warning" />
-                        <TableActionButton icon={<Trash2 size={16} />} label="Hapus" onClick={() => setDeleteRecord(record)} tone="danger" />
+              return (
+                <tr key={c.id} className="align-top hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors">
+                  <td className="px-6 py-4">
+                    <div className="font-semibold text-slate-800 dark:text-white">
+                      {c.respondent?.name || c.respondent_name || '-'}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {c.respondent?.nik || c.respondent_nik || '-'}
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      KK: {c.respondent?.household?.head_of_family_name || c.head_of_family || '-'}
+                    </div>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className="inline-block px-2.5 py-1 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                      {c.indicator?.name || c.indicator_name}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 text-xs text-slate-600 dark:text-slate-300">
+                    <div className="font-medium text-slate-700 dark:text-slate-200">
+                      {c.respondent?.household?.village?.name || c.village_name || '-'}
+                    </div>
+                    <div className="text-slate-400">{c.puskesmas?.name || c.puskesmas_name || '-'}</div>
+                  </td>
+                  <td className="px-6 py-4 text-xs">
+                    {(c.assigned_kader || c.kader_name) ? (
+                      <div className="font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1">
+                        <UserCheck size={13} className="text-teal-600" />
+                        {c.assigned_kader?.full_name || c.assigned_kader?.name || c.kader_name}
                       </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </DataTable>
-          )}
+                    ) : (
+                      <span className="text-amber-600 font-semibold italic text-[11px]">Belum Ditugaskan</span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
+                        c.priority === 'TINGGI'
+                          ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+                          : c.priority === 'SEDANG'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {c.priority}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="flex flex-col gap-1 items-start">
+                      <span
+                        className={`inline-block px-2.5 py-1 rounded-xl text-xs font-bold ${
+                          c.status === 'RESOLVED'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : c.status === 'CANCELLED'
+                            ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            : c.status === 'AWAITING_REASSESSMENT'
+                            ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/40 dark:text-purple-300'
+                            : c.status === 'SCHEDULED'
+                            ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                        }`}
+                      >
+                        {c.status}
+                      </span>
+                      {isOverdue && (
+                        <span className="text-[10px] font-bold text-rose-600 flex items-center gap-0.5">
+                          <AlertTriangle size={10} /> Terlambat
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 text-xs text-slate-600 dark:text-slate-300">
+                    {c.scheduled_at ? formatDate(c.scheduled_at) : <span className="text-slate-400">-</span>}
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap">
+                      <TableActionButton
+                        icon={<ClipboardCheck size={15} />}
+                        label={c.status === 'RESOLVED' ? 'Detail Selesai' : 'Detail & Intervensi'}
+                        onClick={() => setInterventionModalCaseId(c.id)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCase(c)}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        title="Info Profil & Kasus"
+                      >
+                        <Eye size={15} />
+                      </button>
+                      {!isClosed && (role === 'admin' || role === 'puskesmas') && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReassigningCase(c)
+                              setSelectedKaderId(c.assigned_kader_id ? String(c.assigned_kader_id) : '')
+                            }}
+                            className="p-1.5 rounded-lg text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 transition-colors"
+                            title="Tugaskan / Reassign Kader"
+                          >
+                            <UserRoundPlus size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancelingCase(c)
+                              setCancelReason('')
+                            }}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                            title="Batalkan Kasus"
+                          >
+                            <Ban size={15} />
+                          </button>
+                        </>
+                      )}
+                      {c.status === 'CANCELLED' && (role === 'admin' || role === 'puskesmas') && (
+                        <button
+                          type="button"
+                          disabled={reopeningId === c.id}
+                          onClick={() => handleReopen(c)}
+                          className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors disabled:opacity-50"
+                          title="Buka Kembali Kasus"
+                        >
+                          <RotateCcw size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </DataTable>
         </div>
       </div>
 
+      {/* Detail Modal */}
       <Modal
-        open={Boolean(selectedRecord)}
-        onClose={() => setSelectedRecord(null)}
-        title={selectedRecord ? `Timeline ${selectedRecord.householdHead}` : 'Timeline Intervensi'}
-        description="Ringkasan konteks responden, isu utama, dan progres sesi agar reviewer bisa mengambil keputusan cepat."
-        footer={(
-          <button type="button" onClick={() => setSelectedRecord(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
+        open={Boolean(selectedCase)}
+        onClose={() => setSelectedCase(null)}
+        title={selectedCase ? `Detail Kasus Intervensi #${selectedCase.id}` : 'Detail Kasus'}
+        description="Informasi responden, indikator masalah, riwayat kunjungan kader, dan log status."
+        size="lg"
+        footer={
+          <button
+            type="button"
+            onClick={() => setSelectedCase(null)}
+            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200"
+          >
             Tutup
           </button>
-        )}
+        }
       >
-        {selectedRecord && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <InfoBlock label="Responden Sasaran" value={selectedRecord.householdHead} />
-              <InfoBlock label="Kader" value={selectedRecord.kaderName} />
-              <InfoBlock label="Wilayah" value={`${selectedRecord.districtName} / ${selectedRecord.villageName}`} />
-              <InfoBlock label="Puskesmas" value={selectedRecord.puskesmasName} />
-              <InfoBlock label="Target Visit Berikutnya" value={formatDateTime(selectedRecord.nextVisitAt)} tone={selectedRecord.status === 'OVERDUE' ? 'danger' : 'info'} />
-              <InfoBlock label="Progress" value={selectedRecord.progressLabel} />
+        {selectedCase ? (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <InfoBlock label="Responden" value={selectedCase.respondent?.name} />
+              <InfoBlock label="NIK" value={selectedCase.respondent?.nik} />
+              <InfoBlock label="Indikator Masalah" value={selectedCase.indicator?.name} />
+              <InfoBlock label="Status" value={selectedCase.status} />
+              <InfoBlock label="Prioritas" value={selectedCase.priority} />
+              <InfoBlock label="Kader" value={selectedCase.assigned_kader?.full_name || selectedCase.assigned_kader?.name || 'Belum ditugaskan'} />
+              <InfoBlock label="Puskesmas" value={selectedCase.puskesmas?.name} />
+              <InfoBlock label="Jadwal Kunjungan" value={formatDate(selectedCase.scheduled_at)} />
             </div>
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300">
-              <div className="font-semibold text-slate-800 dark:text-white">Isu Utama</div>
-              <div className="mt-1">{selectedRecord.issueSummary}</div>
-              <div className="mt-3 font-semibold text-slate-800 dark:text-white">Hasil Intervensi / Catatan</div>
-              <div className="mt-1">{selectedRecord.notes}</div>
-              <div className="mt-3 font-semibold text-slate-800 dark:text-white">Tindak Lanjut</div>
-              <div className="mt-1">{selectedRecord.followUp}</div>
+
+            {selectedCase.cancel_reason && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 text-xs">
+                <strong>Alasan Pembatalan:</strong> {selectedCase.cancel_reason}
+              </div>
+            )}
+
+            {/* Riwayat Kunjungan */}
+            <div>
+              <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-2">Riwayat Pelaksanaan Kunjungan</h4>
+              {(selectedCase.visits || []).length === 0 ? (
+                <div className="p-4 rounded-xl border border-slate-200 text-center text-xs text-slate-400">
+                  Belum ada kunjungan kader yang tercatat.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {selectedCase.visits.map((v) => (
+                    <div key={v.id} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                      <div className="flex justify-between font-semibold text-slate-800 dark:text-white">
+                        <span>Kunjungan oleh {v.kader?.full_name || v.kader?.name}</span>
+                        <span>{formatDate(v.visit_date)}</span>
+                      </div>
+                      <div className="text-slate-600 dark:text-slate-300">
+                        <strong>Tindakan:</strong> {v.action_taken || '-'}
+                      </div>
+                      {v.respondent_condition && (
+                        <div className="text-slate-600 dark:text-slate-300">
+                          <strong>Kondisi:</strong> {v.respondent_condition}
+                        </div>
+                      )}
+                      {v.marks_done ? (
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800">
+                          Intervensi Selesai (Menunggu Penilaian Ulang)
+                        </span>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
+        ) : null}
+      </Modal>
+
+      {/* Reassign Modal */}
+      <Modal
+        open={Boolean(reassigningCase)}
+        onClose={() => setReassigningCase(null)}
+        title="Penugasan Kader"
+        description="Pilih kader yang bertanggung jawab untuk melaksanakan intervensi pada kasus ini."
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <button
+              type="button"
+              disabled={reassignSubmitting}
+              onClick={() => setReassigningCase(null)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={reassignSubmitting}
+              onClick={handleReassignSubmit}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#115e59] hover:bg-teal-800 text-white text-sm font-semibold disabled:opacity-50"
+            >
+              <UserCheck size={15} />
+              {reassignSubmitting ? 'Menyimpan...' : 'Simpan Penugasan'}
+            </button>
+          </div>
+        }
+      >
+        {reassigningCase && (
+          <form onSubmit={handleReassignSubmit} className="space-y-4">
+            <div className="text-xs text-slate-600 dark:text-slate-300">
+              <div><strong>Responden:</strong> {reassigningCase.respondent?.name}</div>
+              <div><strong>Indikator:</strong> {reassigningCase.indicator?.name}</div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                Pilih Kader Wilayah
+              </label>
+              <select
+                required
+                value={selectedKaderId}
+                onChange={(e) => setSelectedKaderId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+              >
+                <option value="">-- Pilih Kader --</option>
+                {options.kaders.map((k) => (
+                  <option key={k.id} value={String(k.id)}>
+                    {k.name} ({k.village_name || 'Desa'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </form>
         )}
       </Modal>
 
+      {/* Cancel Modal */}
       <Modal
-        open={showFormModal}
-        onClose={() => setShowFormModal(false)}
+        open={Boolean(cancelingCase)}
+        onClose={() => setCancelingCase(null)}
+        title="Batalkan Kasus Intervensi"
+        description="Kasus dapat dibatalkan apabila responden telah pindah domisili, meninggal, atau kondisi non-relevan lainnya."
         size="md"
-        title={formMode === 'add' ? 'Tambah Intervensi' : formMode === 'edit' ? 'Edit Intervensi' : 'Assign Kader'}
-        description={formMode === 'assign' ? 'Ubah penugasan kader untuk intervensi ini.' : 'Isi form di bawah ini untuk mengelola data intervensi.'}
-        footer={(
-          <>
-            <button type="button" onClick={() => setShowFormModal(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <button
+              type="button"
+              disabled={cancelSubmitting}
+              onClick={() => setCancelingCase(null)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium hover:bg-slate-50"
+            >
               Batal
             </button>
-            <button type="button" onClick={handleSaveForm} disabled={formLoading} className="master-primary-btn px-4 py-2.5 text-sm font-medium">
-              {formLoading ? 'Menyimpan...' : 'Simpan'}
+            <button
+              type="button"
+              disabled={cancelSubmitting}
+              onClick={handleCancelSubmit}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold disabled:opacity-50"
+            >
+              <Ban size={15} />
+              {cancelSubmitting ? 'Memproses...' : 'Ya, Batalkan Kasus'}
             </button>
-          </>
-        )}
+          </div>
+        }
       >
-        <div className="space-y-4">
-          {formError && (
-            <div className="p-3 text-sm text-rose-700 bg-rose-50 rounded-lg dark:bg-rose-900/20 dark:text-rose-400">
-              {formError}
+        {cancelingCase && (
+          <form onSubmit={handleCancelSubmit} className="space-y-4">
+            <div className="text-xs text-slate-600 dark:text-slate-300">
+              <div><strong>Responden:</strong> {cancelingCase.respondent?.name}</div>
+              <div><strong>Indikator:</strong> {cancelingCase.indicator?.name}</div>
             </div>
-          )}
-          
-          {formMode === 'add' && (
-            <div className="space-y-1">
-              <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Survey ID (Wajib)</label>
-              <input
-                autoComplete="off"
-                type="text"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                value={formData.survey_id}
-                onChange={(e) => setFormData({ ...formData, survey_id: e.target.value })}
-                placeholder="Masukkan ID Survey"
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                Alasan Pembatalan <span className="text-rose-500">* (min 5 karakter)</span>
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Contoh: Responden telah pindah domisili luar wilayah sejak bulan lalu..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/50"
               />
             </div>
-          )}
-
-          <SelectField
-            label="Kader Penanggung Jawab"
-            value={formData.kader_id}
-            onChange={(val) => setFormData({ ...formData, kader_id: val })}
-            options={[{ value: '', label: 'Pilih Kader' }, ...options.kaders.map((item) => ({ value: item.id, label: item.name }))]}
-          />
-
-          {(formMode === 'add' || formMode === 'edit') && (
-            <>
-              <div className="space-y-1">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Topik / Isu Utama</label>
-                <input
-                  autoComplete="off"
-                  type="text"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  value={formData.topic}
-                  onChange={(e) => setFormData({ ...formData, topic: e.target.value })}
-                  placeholder="Misal: Hipertensi tidak terkontrol"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Hasil / Catatan (Opsional)</label>
-                <textarea
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  rows={2}
-                  value={formData.result}
-                  onChange={(e) => setFormData({ ...formData, result: e.target.value })}
-                  placeholder="Catatan dari edukasi kader"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Tindak Lanjut (Opsional)</label>
-                <input
-                  autoComplete="off"
-                  type="text"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  value={formData.follow_up}
-                  onChange={(e) => setFormData({ ...formData, follow_up: e.target.value })}
-                  placeholder="Misal: Kunjungan ulang 1 minggu lagi"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Target Visit Berikutnya (Opsional)</label>
-                <input
-                  autoComplete="off"
-                  type="datetime-local"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  value={formData.next_visit_at}
-                  onChange={(e) => setFormData({ ...formData, next_visit_at: e.target.value })}
-                />
-              </div>
-            </>
-          )}
-        </div>
+          </form>
+        )}
       </Modal>
 
-      <Modal
-        open={Boolean(deleteRecord)}
-        onClose={() => setDeleteRecord(null)}
-        title="Konfirmasi Hapus"
-        description="Apakah Anda yakin ingin menghapus intervensi ini? Data yang sudah dihapus tidak dapat dikembalikan."
-        footer={(
-          <>
-            <button type="button" onClick={() => setDeleteRecord(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
-              Batal
-            </button>
-            <button type="button" onClick={handleDelete} disabled={formLoading} className="rounded-xl border border-transparent bg-rose-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-rose-700">
-              {formLoading ? 'Menghapus...' : 'Ya, Hapus'}
-            </button>
-          </>
-        )}
+      {/* Core Table-based Quick Intervention Modal */}
+      <InterventionTableModal
+        isOpen={Boolean(interventionModalCaseId)}
+        caseId={interventionModalCaseId}
+        isMonitoring={true}
+        onClose={() => setInterventionModalCaseId(null)}
+        onSuccess={(res) => {
+          setFeedback({
+            type: 'success',
+            text: res.message || 'Intervensi edukasi berhasil disimpan.',
+          })
+          loadCases()
+        }}
       />
     </div>
   )
 }
 
+function SelectField({ label, value, onChange, options }) {
+  return (
+    <label className="space-y-1.5 text-xs">
+      <span className="font-semibold text-slate-700 dark:text-slate-200">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function InfoBlock({ label, value }) {
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 bg-white dark:bg-slate-800">
+      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{label}</div>
+      <div className="mt-0.5 text-xs font-medium text-slate-800 dark:text-white truncate">{value || '-'}</div>
+    </div>
+  )
+}

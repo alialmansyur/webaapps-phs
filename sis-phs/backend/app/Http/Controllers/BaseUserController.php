@@ -52,7 +52,8 @@ abstract class BaseUserController extends Controller
             'puskesmasId' => $user->puskesmas_id,
             'districtId' => $user->district_id,
             'isActive' => $user->is_active,
-            'lastLoginAt' => optional($user->last_login_at)->toIso8601String() ?? now()->subDays(1)->toIso8601String(),
+            'mustResetPassword' => (bool) $user->must_reset_password,
+            'lastLoginAt' => $user->last_login_at?->toIso8601String(),
         ];
     }
 
@@ -71,9 +72,10 @@ abstract class BaseUserController extends Controller
             'villageId' => $user->village_id,
             'villageName' => $user->village?->name,
             'coverageArea' => $user->coverage_area ?? 'Wilayah binaan utama',
-            'surveyCount' => 0,
-            'lastSyncAt' => optional($user->last_login_at)->toIso8601String() ?? now()->subDays(2)->toIso8601String(),
+            'surveyCount' => (int) ($user->submitted_surveys_count ?? 0),
+            'lastSyncAt' => $user->last_login_at?->toIso8601String(),
             'isActive' => $user->is_active,
+            'mustResetPassword' => (bool) $user->must_reset_password,
         ];
     }
 }

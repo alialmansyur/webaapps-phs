@@ -121,6 +121,8 @@ class PeriodController extends Controller
                 'target_value' => $validated['target_percentage'],
             ]);
 
+            $this->closeOtherActivePeriods($period);
+
             return $period->load('yearlyTarget');
         });
 
@@ -155,6 +157,8 @@ class PeriodController extends Controller
                 ['target_value' => $validated['target_percentage']],
             );
 
+            $this->closeOtherActivePeriods($period);
+
             return $period->fresh()->load('yearlyTarget');
         });
 
@@ -172,15 +176,34 @@ class PeriodController extends Controller
             'status' => ['required', 'in:ACTIVE,CLOSED,DRAFT'],
         ]);
 
-        $period->update([
-            'status' => $validated['status'],
-            'is_active' => $validated['status'] === 'ACTIVE',
-        ]);
+        DB::transaction(function () use ($period, $validated): void {
+            $period->update([
+                'status' => $validated['status'],
+                'is_active' => $validated['status'] === 'ACTIVE',
+            ]);
+
+            $this->closeOtherActivePeriods($period);
+        });
 
         return response()->json([
             'message' => 'Status periode berhasil diperbarui.',
             'data' => $this->transformPeriod($period->fresh()->load('yearlyTarget')),
         ]);
+    }
+
+    /**
+     * Only one period may be active: surveys are always recorded against the active period.
+     */
+    private function closeOtherActivePeriods(Period $period): void
+    {
+        if (! $period->is_active) {
+            return;
+        }
+
+        Period::query()
+            ->whereKeyNot($period->getKey())
+            ->where(fn ($query) => $query->where('is_active', true)->orWhere('status', 'ACTIVE'))
+            ->update(['is_active' => false, 'status' => 'CLOSED']);
     }
 
     private function transformPeriod(Period $period): array

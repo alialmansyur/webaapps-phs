@@ -13,7 +13,7 @@ const iconMap = {
 
 function getStatusTone(status) {
   const value = String(status || '').toLowerCase()
-  if (value.includes('baik') || value.includes('selesai') || value.includes('valid')) return 'text-teal-600 bg-teal-50 dark:bg-teal-500/10 dark:text-teal-300'
+  if (value.includes('baik') || value.includes('selesai') || value.includes('valid')) return 'text-[#115e59] bg-teal-50 dark:bg-[#115e59]/20 dark:text-teal-300'
   if (value.includes('stabil') || value.includes('draft') || value.includes('pantau')) return 'text-sky-600 bg-sky-50 dark:bg-sky-500/10 dark:text-sky-300'
   if (value.includes('revisi') || value.includes('intervensi')) return 'text-amber-600 bg-amber-50 dark:bg-amber-500/10 dark:text-amber-300'
   return 'text-rose-600 bg-rose-50 dark:bg-rose-500/10 dark:text-rose-300'
@@ -59,7 +59,7 @@ export default function RoleDashboardSimple({ roleKey }) {
       <div className="app-panel-shell flex flex-col justify-between gap-4 p-6 md:flex-row md:items-end">
         <div>
           <div className="mb-2 flex items-center gap-3">
-            <div className="app-panel-icon bg-teal-100 p-2 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300">
+            <div className="app-panel-icon bg-teal-50 p-2 text-[#115e59] dark:bg-[#115e59]/20 dark:text-teal-300">
               <HeaderIcon size={24} />
             </div>
             <h2 className="text-2xl font-bold text-slate-800 dark:text-white">{config.title}</h2>
@@ -83,13 +83,13 @@ export default function RoleDashboardSimple({ roleKey }) {
           <select
             value={activeFilter}
             onChange={(event) => setActiveFilter(event.target.value)}
-            className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 transition-all outline-none focus:ring-2 focus:ring-teal-500 dark:bg-slate-900 dark:text-slate-300"
+            className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 transition-all outline-none focus:ring-2 focus:ring-[#115e59] dark:bg-slate-900 dark:text-slate-300 cursor-pointer"
           >
             {config.filters.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
-          <button className="flex items-center gap-2 rounded-2xl bg-teal-500 px-5 py-3 text-sm font-bold text-white transition-all hover:bg-teal-600">
+          <button className="flex items-center gap-2 rounded-2xl bg-[#115e59] px-5 py-3 text-sm font-bold text-white transition-all hover:bg-[#134e4a] cursor-pointer shadow-xs">
             <Download size={18} />
             <span className="hidden sm:inline">Export Laporan</span>
           </button>
@@ -177,7 +177,7 @@ export default function RoleDashboardSimple({ roleKey }) {
                   <div className="mt-3">
                     <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
                       <div
-                        className="h-2 rounded-full bg-gradient-to-r from-teal-500 to-sky-500"
+                        className="h-2 rounded-full bg-gradient-to-r from-[#115e59] to-sky-500"
                         style={{ width: `${Math.max(0, Math.min(item.progress, 100))}%` }}
                       />
                     </div>

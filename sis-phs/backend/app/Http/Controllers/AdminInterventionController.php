@@ -13,6 +13,7 @@ class AdminInterventionController extends Controller
         $query = Intervention::with([
             'survey.respondent.household.village.district',
             'survey.respondent.household.village.faskes',
+            'indicator',
             'kader'
         ]);
 
@@ -65,15 +66,14 @@ class AdminInterventionController extends Controller
             $kader = $intervention->kader;
 
             // Compute status
-            $status = 'PENDING';
-            if ($intervention->next_visit_at) {
-                if (strtotime($intervention->next_visit_at) < time()) {
-                    $status = 'OVERDUE';
-                } else {
-                    $status = 'SCHEDULED';
-                }
-            }
-            if ($intervention->result && !$intervention->next_visit_at) {
+            $status = $intervention->status ?: 'PENDING';
+            if ($intervention->status === 'RESOLVED') {
+                $status = 'RESOLVED';
+            } elseif ($intervention->next_visit_at && strtotime($intervention->next_visit_at) < time()) {
+                $status = 'OVERDUE';
+            } elseif ($intervention->next_visit_at && empty($intervention->result)) {
+                $status = 'SCHEDULED';
+            } elseif ($intervention->result && !$intervention->next_visit_at) {
                 $status = 'DONE';
             } elseif ($intervention->result) {
                 $status = 'ONGOING';
@@ -88,6 +88,8 @@ class AdminInterventionController extends Controller
             return [
                 'id' => $intervention->id,
                 'surveyId' => $intervention->survey_id,
+                'indicatorId' => $intervention->indicator_id,
+                'indicatorName' => $intervention->indicator?->name,
                 'householdHead' => $household->head_of_family_name ?? '-',
                 'householdNo' => $household->no_kk ?? '-',
                 'districtName' => $district->name ?? '-',
@@ -103,6 +105,8 @@ class AdminInterventionController extends Controller
                 'lastActionAt' => $intervention->updated_at,
                 'notes' => $intervention->result ?? '-',
                 'followUp' => $intervention->follow_up ?? '-',
+                'outcomeNotes' => $intervention->outcome_notes,
+                'resurveyId' => $intervention->resurvey_id,
             ];
         });
 
@@ -114,23 +118,31 @@ class AdminInterventionController extends Controller
         $validated = $request->validate([
             'survey_id' => 'required|uuid|exists:trx_surveys,id',
             'kader_id' => 'required|exists:users,id',
+            'indicator_id' => 'nullable|exists:mstr_indicators,id',
             'topic' => 'required|string',
             'result' => 'nullable|string',
             'follow_up' => 'nullable|string',
             'next_visit_at' => 'nullable|date',
+            'status' => 'nullable|string|in:SCHEDULED,ONGOING,DONE,RESOLVED',
+            'outcome_notes' => 'nullable|string',
         ]);
+
+        $status = $validated['status'] ?? (!empty($validated['next_visit_at']) ? 'SCHEDULED' : 'DONE');
 
         $intervention = Intervention::create([
             'id' => Str::uuid(),
             'survey_id' => $validated['survey_id'],
             'kader_id' => $validated['kader_id'],
+            'indicator_id' => $validated['indicator_id'] ?? null,
             'topic' => $validated['topic'],
             'result' => $validated['result'] ?? '',
-            'follow_up' => $validated['follow_up'],
+            'follow_up' => $validated['follow_up'] ?? null,
             'next_visit_at' => $validated['next_visit_at'] ? date('Y-m-d H:i:s', strtotime($validated['next_visit_at'])) : null,
+            'status' => $status,
+            'outcome_notes' => $validated['outcome_notes'] ?? null,
         ]);
 
-        return response()->json(['message' => 'Intervensi berhasil dibuat.', 'data' => $intervention], 201);
+        return response()->json(['message' => 'Intervensi berhasil dibuat.', 'data' => $intervention->load('indicator')], 201);
     }
 
     public function update(Request $request, $id)
@@ -138,22 +150,33 @@ class AdminInterventionController extends Controller
         $intervention = Intervention::findOrFail($id);
 
         $validated = $request->validate([
-            'kader_id' => 'required|exists:users,id',
-            'topic' => 'required|string',
+            'kader_id' => 'sometimes|exists:users,id',
+            'indicator_id' => 'nullable|exists:mstr_indicators,id',
+            'topic' => 'sometimes|string',
             'result' => 'nullable|string',
             'follow_up' => 'nullable|string',
             'next_visit_at' => 'nullable|date',
+            'status' => 'nullable|string|in:SCHEDULED,ONGOING,DONE,RESOLVED',
+            'outcome_notes' => 'nullable|string',
+            'resurvey_id' => 'nullable|uuid|exists:trx_surveys,id',
         ]);
 
-        $intervention->update([
-            'kader_id' => $validated['kader_id'],
-            'topic' => $validated['topic'],
-            'result' => $validated['result'] ?? '',
-            'follow_up' => $validated['follow_up'],
-            'next_visit_at' => $validated['next_visit_at'] ? date('Y-m-d H:i:s', strtotime($validated['next_visit_at'])) : null,
-        ]);
+        $updateData = [];
+        if (isset($validated['kader_id'])) $updateData['kader_id'] = $validated['kader_id'];
+        if (array_key_exists('indicator_id', $validated)) $updateData['indicator_id'] = $validated['indicator_id'];
+        if (isset($validated['topic'])) $updateData['topic'] = $validated['topic'];
+        if (array_key_exists('result', $validated)) $updateData['result'] = $validated['result'] ?? '';
+        if (array_key_exists('follow_up', $validated)) $updateData['follow_up'] = $validated['follow_up'];
+        if (array_key_exists('next_visit_at', $validated)) {
+            $updateData['next_visit_at'] = $validated['next_visit_at'] ? date('Y-m-d H:i:s', strtotime($validated['next_visit_at'])) : null;
+        }
+        if (isset($validated['status'])) $updateData['status'] = $validated['status'];
+        if (array_key_exists('outcome_notes', $validated)) $updateData['outcome_notes'] = $validated['outcome_notes'];
+        if (array_key_exists('resurvey_id', $validated)) $updateData['resurvey_id'] = $validated['resurvey_id'];
 
-        return response()->json(['message' => 'Intervensi berhasil diperbarui.', 'data' => $intervention]);
+        $intervention->update($updateData);
+
+        return response()->json(['message' => 'Intervensi berhasil diperbarui.', 'data' => $intervention->load('indicator')]);
     }
 
     public function destroy($id)

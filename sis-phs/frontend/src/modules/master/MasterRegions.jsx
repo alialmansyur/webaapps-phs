@@ -55,7 +55,7 @@ export default function MasterRegions() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedRegion, setSelectedRegion] = useState(null)
   const [formMode, setFormMode] = useState('')
   const [formDraft, setFormDraft] = useState(emptyForm)
@@ -318,7 +318,7 @@ export default function MasterRegions() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-6">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <MapPinned size={22} />
@@ -338,7 +338,7 @@ export default function MasterRegions() {
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
           {isAdmin && (
             <>
@@ -348,7 +348,7 @@ export default function MasterRegions() {
                 className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
               >
                 <FileUp size={16} />
-                Import Wilayah
+                Import
               </button>
               <button
                 type="button"

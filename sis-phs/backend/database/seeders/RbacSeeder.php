@@ -23,19 +23,28 @@ class RbacSeeder extends Seeder
             Role::query()->updateOrCreate(['code' => $role['code']], $role + ['is_active' => true]);
         }
 
+        $standaloneMenus = [
+            ['code' => 'admin-dashboard', 'title' => 'Dashboard', 'path' => '/admin/dashboard', 'sort_order' => 10, 'context_group' => 'dashboard'],
+            ['code' => 'kader-dashboard', 'title' => 'Dashboard', 'path' => '/kader/dashboard', 'sort_order' => 10, 'context_group' => 'dashboard'],
+        ];
+
+        foreach ($standaloneMenus as $item) {
+            Menu::query()->updateOrCreate(
+                ['code' => $item['code']],
+                [
+                    'parent_id' => null,
+                    'title' => $item['title'],
+                    'path' => $item['path'],
+                    'sort_order' => $item['sort_order'],
+                    'is_active' => true,
+                    'context_group' => $item['context_group'],
+                ]
+            );
+        }
+
+        Menu::query()->whereIn('code', ['group-dashboard', 'puskesmas-dashboard', 'dinkes-dashboard'])->delete();
+
         $menuGroups = [
-            [
-                'code' => 'group-dashboard',
-                'title' => 'Dashboard',
-                'sort_order' => 10,
-                'context_group' => 'dashboard',
-                'children' => [
-                    ['code' => 'kader-dashboard', 'title' => 'Dashboard Kader', 'path' => '/kader/dashboard', 'sort_order' => 1],
-                    ['code' => 'puskesmas-dashboard', 'title' => 'Dashboard Puskesmas', 'path' => '/puskesmas/dashboard', 'sort_order' => 2],
-                    ['code' => 'dinkes-dashboard', 'title' => 'Dashboard Analytics', 'path' => '/dinkes/dashboard', 'sort_order' => 3],
-                    ['code' => 'admin-dashboard', 'title' => 'Dashboard Admin', 'path' => '/admin/dashboard', 'sort_order' => 4],
-                ],
-            ],
             [
                 'code' => 'group-surveys',
                 'title' => 'Survei',
@@ -45,9 +54,10 @@ class RbacSeeder extends Seeder
                     ['code' => 'kader-surveys-new', 'title' => 'Mulai Survei Baru', 'path' => '/kader/surveys/new', 'sort_order' => 1],
                     ['code' => 'kader-surveys-drafts', 'title' => 'Draft Survei', 'path' => '/kader/surveys/drafts', 'sort_order' => 2],
                     ['code' => 'kader-surveys-history', 'title' => 'Riwayat Survei Saya', 'path' => '/kader/surveys/history', 'sort_order' => 3],
-                    ['code' => 'puskesmas-surveys-verification', 'title' => 'Verifikasi Data', 'path' => '/puskesmas/surveys/verification', 'sort_order' => 4],
-                    ['code' => 'admin-surveys-validation', 'title' => 'Validasi Data', 'path' => '/admin/surveys/validation', 'sort_order' => 5],
-                    ['code' => 'admin-surveys-database', 'title' => 'Database Keluarga', 'path' => '/admin/surveys/database', 'sort_order' => 6],
+                    ['code' => 'puskesmas-surveys-database', 'title' => 'Database Survei', 'path' => '/puskesmas/surveys/database', 'sort_order' => 4, 'is_active' => true],
+                    ['code' => 'admin-surveys-database', 'title' => 'Database Survei', 'path' => '/admin/surveys/database', 'sort_order' => 5, 'is_active' => true],
+                    ['code' => 'puskesmas-surveys-verification', 'title' => 'Verifikasi Data', 'path' => '/puskesmas/surveys/verification', 'sort_order' => 6, 'is_active' => false],
+                    ['code' => 'admin-surveys-validation', 'title' => 'Validasi Data', 'path' => '/admin/surveys/validation', 'sort_order' => 7, 'is_active' => false],
                 ],
             ],
             [
@@ -57,9 +67,9 @@ class RbacSeeder extends Seeder
                 'context_group' => 'interventions',
                 'children' => [
                     ['code' => 'kader-interventions-schedule', 'title' => 'Jadwal Intervensi', 'path' => '/kader/interventions/schedule', 'sort_order' => 1],
-                    ['code' => 'kader-interventions-log', 'title' => 'Log Edukasi', 'path' => '/kader/interventions/log', 'sort_order' => 2],
-                    ['code' => 'puskesmas-interventions-monitoring', 'title' => 'Pantauan Intervensi', 'path' => '/puskesmas/interventions', 'sort_order' => 3],
-                    ['code' => 'admin-interventions-monitoring', 'title' => 'Monitoring Intervensi', 'path' => '/admin/surveys/interventions', 'sort_order' => 4],
+                    ['code' => 'puskesmas-interventions-monitoring', 'title' => 'Pantauan Intervensi', 'path' => '/puskesmas/interventions', 'sort_order' => 2],
+                    ['code' => 'admin-interventions-monitoring', 'title' => 'Monitoring Intervensi', 'path' => '/admin/surveys/interventions', 'sort_order' => 3],
+                    ['code' => 'kader-interventions-log', 'title' => 'Log Edukasi', 'path' => '/kader/interventions/log', 'sort_order' => 4, 'is_active' => false],
                 ],
             ],
             [
@@ -86,18 +96,7 @@ class RbacSeeder extends Seeder
                     ['code' => 'admin-master-regions', 'title' => 'Master Wilayah', 'path' => '/admin/master/regions', 'sort_order' => 1],
                     ['code' => 'admin-master-faskes', 'title' => 'Fasilitas Kesehatan', 'path' => '/admin/master/faskes', 'sort_order' => 2],
                     ['code' => 'admin-master-questions', 'title' => 'Kuesioner Survei', 'path' => '/admin/master/questions', 'sort_order' => 3],
-                    ['code' => 'admin-master-scoring', 'title' => 'Algoritma Skoring', 'path' => '/admin/master/scoring', 'sort_order' => 4],
-                ],
-            ],
-            [
-                'code' => 'group-users',
-                'title' => 'Manajemen Pengguna',
-                'sort_order' => 60,
-                'context_group' => 'users',
-                'children' => [
-                    ['code' => 'puskesmas-users-kader', 'title' => 'Kader Wilayah', 'path' => '/puskesmas/users/kader', 'sort_order' => 1],
-                    ['code' => 'admin-users-kader', 'title' => 'Pengguna Kader', 'path' => '/admin/users/kader', 'sort_order' => 2],
-                    ['code' => 'admin-users-admin', 'title' => 'Admin Internal', 'path' => '/admin/users/admin', 'sort_order' => 3],
+                    ['code' => 'admin-master-scoring', 'title' => 'Matriks & Algoritma Skoring', 'path' => '/admin/master/scoring', 'sort_order' => 4],
                 ],
             ],
             [
@@ -116,12 +115,17 @@ class RbacSeeder extends Seeder
                 'sort_order' => 80,
                 'context_group' => 'settings',
                 'children' => [
-                    ['code' => 'admin-settings-periods', 'title' => 'Periode & Target Tahunan', 'path' => '/admin/settings/periods', 'sort_order' => 1],
-                    ['code' => 'admin-settings-rbac', 'title' => 'Manajemen Role & Menu', 'path' => '/admin/settings/rbac', 'sort_order' => 2],
-                    ['code' => 'admin-settings-audit', 'title' => 'Audit Trail', 'path' => '/admin/settings/audit', 'sort_order' => 3],
+                    ['code' => 'admin-users-kader', 'title' => 'Pengguna Kader', 'path' => '/admin/users/kader', 'sort_order' => 1],
+                    ['code' => 'admin-users-admin', 'title' => 'Admin Internal', 'path' => '/admin/users/admin', 'sort_order' => 2],
+                    ['code' => 'puskesmas-users-kader', 'title' => 'Kader Wilayah', 'path' => '/puskesmas/users/kader', 'sort_order' => 3],
+                    ['code' => 'admin-settings-periods', 'title' => 'Periode & Target Tahunan', 'path' => '/admin/settings/periods', 'sort_order' => 4],
+                    ['code' => 'admin-settings-rbac', 'title' => 'Manajemen Role & Menu', 'path' => '/admin/settings/rbac', 'sort_order' => 5],
+                    ['code' => 'admin-settings-audit', 'title' => 'Audit Trail', 'path' => '/admin/settings/audit', 'sort_order' => 6],
                 ],
             ],
         ];
+
+        Menu::query()->where('code', 'group-users')->delete();
 
         foreach ($menuGroups as $group) {
             $parent = Menu::query()->updateOrCreate(
@@ -144,7 +148,7 @@ class RbacSeeder extends Seeder
                         'title' => $child['title'],
                         'path' => $child['path'],
                         'sort_order' => $child['sort_order'],
-                        'is_active' => true,
+                        'is_active' => $child['is_active'] ?? true,
                         'context_group' => $group['context_group'],
                     ]
                 );
@@ -153,18 +157,14 @@ class RbacSeeder extends Seeder
 
         $roleMenuMap = [
             'admin' => [
-                'kader-dashboard',
-                'puskesmas-dashboard',
-                'dinkes-dashboard',
                 'admin-dashboard',
+                'kader-dashboard',
                 'kader-surveys-new',
                 'kader-surveys-drafts',
                 'kader-surveys-history',
-                'puskesmas-surveys-verification',
-                'admin-surveys-validation',
+                'puskesmas-surveys-database',
                 'admin-surveys-database',
                 'kader-interventions-schedule',
-                'kader-interventions-log',
                 'puskesmas-interventions-monitoring',
                 'admin-interventions-monitoring',
                 'puskesmas-reports-desa',
@@ -188,15 +188,15 @@ class RbacSeeder extends Seeder
                 'admin-settings-audit',
             ],
             'dinkes' => [
-                'dinkes-dashboard',
+                'admin-dashboard',
                 'dinkes-reports-aggregate',
                 'dinkes-reports-rankings',
                 'admin-settings-periods',
                 'admin-master-regions',
             ],
             'puskesmas' => [
-                'puskesmas-dashboard',
-                'puskesmas-surveys-verification',
+                'admin-dashboard',
+                'puskesmas-surveys-database',
                 'puskesmas-interventions-monitoring',
                 'puskesmas-reports-desa',
                 'puskesmas-users-kader',
@@ -209,7 +209,6 @@ class RbacSeeder extends Seeder
                 'kader-surveys-drafts',
                 'kader-surveys-history',
                 'kader-interventions-schedule',
-                'kader-interventions-log',
                 'kader-profile-wilayah',
                 'kader-profile-account',
             ],
@@ -217,7 +216,7 @@ class RbacSeeder extends Seeder
                 'admin-settings-audit',
             ],
             'analis' => [
-                'dinkes-dashboard',
+                'admin-dashboard',
                 'dinkes-reports-aggregate',
                 'dinkes-reports-rankings',
                 'admin-reports-survey-progress',

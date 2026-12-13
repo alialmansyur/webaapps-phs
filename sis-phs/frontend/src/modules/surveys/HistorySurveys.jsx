@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ClipboardCheck, Download, Eye, RefreshCcw } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ClipboardCheck, Download, Edit, Eye, RefreshCcw } from 'lucide-react'
 import { FilterBar } from '../../components/ui/FilterBar'
 import { DataTable } from '../../components/ui/DataTable'
 import { FilterPanel } from '../../components/ui/FilterPanel'
@@ -61,11 +62,12 @@ async function fetchAllHistoryRows(search, filters) {
 }
 
 export default function HistorySurveys() {
+  const navigate = useNavigate()
   const { isLoading, triggerSkeleton } = useAdminPageSkeleton()
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState(null)
   const [isDetailLoading, setIsDetailLoading] = useState(false)
 
@@ -162,7 +164,7 @@ export default function HistorySurveys() {
       exportRowsToExcel({
         filename: 'riwayat-survei-kader',
         sheetName: 'Riwayat Survei',
-        columns: ['NIK', 'Nama Responden', 'Nama Responden', 'Tanggal Submit', 'IKS Persentase', 'Status Kesehatan', 'Status Validasi', 'Status Intervensi'],
+        columns: ['NIK', 'Nama Responden', 'Kepala Keluarga', 'Tanggal Submit', 'IKS Persentase', 'Status Kesehatan', 'Status Validasi', 'Status Intervensi'],
         rows: rows.map((row) => [
           row.respondentNik,
           row.respondentName,
@@ -194,7 +196,7 @@ export default function HistorySurveys() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <ClipboardCheck size={22} />
@@ -214,7 +216,7 @@ export default function HistorySurveys() {
             className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
           <button type="button" onClick={handleExport} className="master-primary-btn px-4 py-3 text-sm font-semibold">
             <Download size={16} />
@@ -280,14 +282,14 @@ export default function HistorySurveys() {
 
         <div className="p-6">
           <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800 dark:border-sky-900 dark:bg-sky-900/30 dark:text-sky-200">
-            <strong>Penjelasan Indikator IKS:</strong>
+            <strong>Penjelasan Indikator PHS:</strong>
             <ul className="list-disc pl-5 mt-1 space-y-1">
               <li><strong>Versi Persentase:</strong> Dihitung dari total indikator bernilai 'Ya' dibagi dengan total kuesioner yang dijawab.</li>
               <li><strong>Versi Status Kesehatan:</strong> Jika semua indikator dijawab 'Ya', maka masuk kategori <strong>Sehat</strong>. Jika terdapat minimal satu indikator yang dijawab 'Tidak', maka otomatis masuk kategori <strong>Tidak Sehat</strong>.</li>
             </ul>
           </div>
           <DataTable
-            headers={['Tanggal Submit', 'NIK', 'Nama Responden', 'IKS & Status', 'Status', 'Intervensi', 'Aksi']}
+            headers={['Tanggal Submit', 'NIK', 'Nama Responden', 'PHS & Status', 'Status', 'Intervensi', 'Aksi']}
             pagination={meta}
             onPageChange={setPage}
             emptyState="Belum ada riwayat survei yang cocok dengan filter aktif."
@@ -317,6 +319,15 @@ export default function HistorySurveys() {
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 whitespace-nowrap">
                       <TableActionButton icon={<Eye size={16} />} label="Lihat Detail" onClick={() => openDetail(record)} />
+                      {record.validationStatus !== 'VOID' && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/kader/surveys/new?edit_id=${record.id}`)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 text-xs font-semibold transition-colors dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-300"
+                        >
+                          <Edit size={13} /> Ubah
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -332,9 +343,21 @@ export default function HistorySurveys() {
         title={selectedRecord ? `Detail ${selectedRecord.id}` : 'Detail Riwayat'}
         description="Ringkasan hasil survei, status validasi, dan catatan feedback untuk mempercepat tindak lanjut kader."
         footer={(
-          <button type="button" onClick={() => setSelectedRecord(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
-            Tutup
-          </button>
+          <div className="flex justify-between w-full items-center">
+            {selectedRecord && selectedRecord.validationStatus !== 'VOID' ? (
+              <button
+                type="button"
+                onClick={() => navigate(`/kader/surveys/new?edit_id=${selectedRecord.id}`)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold transition-colors"
+              >
+                <Edit size={15} />
+                Ubah Jawaban Survei
+              </button>
+            ) : <div />}
+            <button type="button" onClick={() => setSelectedRecord(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
+              Tutup
+            </button>
+          </div>
         )}
       >
         {selectedRecord ? (
@@ -343,7 +366,7 @@ export default function HistorySurveys() {
               <InfoBlock label="NIK" value={selectedRecord.respondentNik} />
               <InfoBlock label="Nama Responden" value={selectedRecord.respondentName} />
               <InfoBlock label="Tanggal Submit" value={formatDateTime(selectedRecord.submittedAt)} />
-              <InfoBlock label="IKS (Persentase)" value={`${(selectedRecord.iksScore * 100).toFixed(0)}%`} tone={selectedRecord.iksScore >= 0.7 ? 'success' : selectedRecord.iksScore >= 0.5 ? 'warning' : 'danger'} />
+              <InfoBlock label="PHS (Persentase)" value={`${(selectedRecord.iksScore * 100).toFixed(0)}%`} tone={selectedRecord.iksScore >= 0.7 ? 'success' : selectedRecord.iksScore >= 0.5 ? 'warning' : 'danger'} />
               <InfoBlock label="Status Intervensi" value={selectedRecord.interventionStatus} />
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

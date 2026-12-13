@@ -171,9 +171,9 @@ export default function ProfileKader() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div className="flex items-start gap-4">
-          <div className="master-primary-icon flex h-16 w-16 items-center justify-center rounded-[1.5rem] text-xl font-bold">
+          <div className="flex h-16 w-16 items-center justify-center rounded-[1.5rem] bg-[#115e59] text-xl font-bold text-white shadow-sm shadow-[#115e59]/20">
             {summary.fullName ? summary.fullName.split(' ').map((part) => part[0]).slice(0, 2).join('') : 'U'}
           </div>
           <div>
@@ -206,9 +206,9 @@ export default function ProfileKader() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition-all ${
                     isActive
-                      ? 'bg-teal-500 text-white shadow-sm'
+                      ? 'bg-[#115e59] text-white shadow-sm shadow-[#115e59]/20'
                       : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -326,17 +326,17 @@ export default function ProfileKader() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="space-y-2 text-sm">
               <span className="font-semibold text-slate-700 dark:text-slate-200">Nama Lengkap</span>
-              <input autoComplete="off" name="full_name" value={profileForm.full_name} onChange={handleProfileChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+              <input autoComplete="off" name="full_name" value={profileForm.full_name} onChange={handleProfileChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
               {profileErrors.full_name ? <div className="text-xs font-medium text-rose-600">{profileErrors.full_name}</div> : null}
             </label>
             <label className="space-y-2 text-sm">
               <span className="font-semibold text-slate-700 dark:text-slate-200">No. Telepon</span>
-              <input autoComplete="off" name="phone" value={profileForm.phone} onChange={handleProfileChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+              <input autoComplete="off" name="phone" value={profileForm.phone} onChange={handleProfileChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
               {profileErrors.phone ? <div className="text-xs font-medium text-rose-600">{profileErrors.phone}</div> : null}
             </label>
             <label className="space-y-2 text-sm md:col-span-2">
               <span className="font-semibold text-slate-700 dark:text-slate-200">Email</span>
-              <input autoComplete="off" type="email" name="email" value={profileForm.email} onChange={handleProfileChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+              <input autoComplete="off" type="email" name="email" value={profileForm.email} onChange={handleProfileChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
               {profileErrors.email ? <div className="text-xs font-medium text-rose-600">{profileErrors.email}</div> : null}
             </label>
           </div>
@@ -369,17 +369,17 @@ export default function ProfileKader() {
         <div className="space-y-4">
           <label className="space-y-2 text-sm block">
             <span className="font-semibold text-slate-700 dark:text-slate-200">Password Lama</span>
-            <input autoComplete="off" type="password" name="current_password" value={passwordForm.current_password} onChange={handlePasswordChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+            <input autoComplete="off" type="password" name="current_password" value={passwordForm.current_password} onChange={handlePasswordChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
             {passwordErrors.current_password ? <div className="text-xs font-medium text-rose-600">{passwordErrors.current_password}</div> : null}
           </label>
           <label className="space-y-2 text-sm block">
             <span className="font-semibold text-slate-700 dark:text-slate-200">Password Baru</span>
-            <input autoComplete="off" type="password" name="password" value={passwordForm.password} onChange={handlePasswordChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+            <input autoComplete="off" type="password" name="password" value={passwordForm.password} onChange={handlePasswordChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
             {passwordErrors.password ? <div className="text-xs font-medium text-rose-600">{passwordErrors.password}</div> : null}
           </label>
           <label className="space-y-2 text-sm block">
             <span className="font-semibold text-slate-700 dark:text-slate-200">Konfirmasi Password Baru</span>
-            <input autoComplete="off" type="password" name="password_confirmation" value={passwordForm.password_confirmation} onChange={handlePasswordChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+            <input autoComplete="off" type="password" name="password_confirmation" value={passwordForm.password_confirmation} onChange={handlePasswordChange} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
             {passwordErrors.password_confirmation ? <div className="text-xs font-medium text-rose-600">{passwordErrors.password_confirmation}</div> : null}
           </label>
         </div>

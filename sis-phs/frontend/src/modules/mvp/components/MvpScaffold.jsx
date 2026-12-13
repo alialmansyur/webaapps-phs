@@ -1,7 +1,7 @@
 import { ArrowRight, CalendarClock, DatabaseZap, Download, PlugZap } from 'lucide-react'
 
 function panelClassName(className = '') {
-  return `rounded-[28px] border border-slate-200/70 bg-white/95 p-6 shadow-sm shadow-slate-200/40 dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none ${className}`.trim()
+  return `rounded-[28px] border border-slate-200/70 bg-white/95 p-6 dark:border-slate-800 dark:bg-slate-900/70 ${className}`.trim()
 }
 
 export function PageIntro({ eyebrow, title, description, actions = [] }) {
@@ -9,7 +9,7 @@ export function PageIntro({ eyebrow, title, description, actions = [] }) {
     <section className={panelClassName('overflow-hidden bg-gradient-to-br from-cyan-50 via-white to-emerald-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800')}>
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-3xl space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-teal-700 dark:border-teal-500/20 dark:bg-teal-500/10 dark:text-teal-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-[#115e59] dark:border-teal-500/20 dark:bg-teal-500/10 dark:text-teal-300">
             <CalendarClock className="h-4 w-4" />
             {eyebrow}
           </div>
@@ -26,7 +26,7 @@ export function PageIntro({ eyebrow, title, description, actions = [] }) {
                 type="button"
                 className={action.variant === 'secondary'
                   ? 'inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-                  : 'inline-flex items-center gap-2 rounded-2xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-teal-700'}
+                  : 'inline-flex items-center gap-2 rounded-2xl bg-[#115e59] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#134e4a]'}
               >
                 {action.icon === 'download' ? <Download className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
                 {action.label}
@@ -46,7 +46,7 @@ export function StatStrip({ items }) {
         <article key={item.label} className={panelClassName()}>
           <div className="mb-3 flex items-center justify-between gap-3">
             <span className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400 dark:text-slate-500">{item.label}</span>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.tone || 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300'}`}>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.tone || 'bg-teal-50 text-[#115e59] dark:bg-teal-500/10 dark:text-teal-300'}`}>
               {item.badge}
             </span>
           </div>
@@ -140,7 +140,7 @@ export function ChecklistPanel({ title, subtitle, items }) {
       <div className="mt-5 space-y-3">
         {items.map((item) => (
           <div key={item.label} className="flex items-start gap-3 rounded-2xl bg-slate-50 px-4 py-3 dark:bg-slate-950/40">
-            <div className="mt-1 h-2.5 w-2.5 rounded-full bg-teal-500" />
+            <div className="mt-1 h-2.5 w-2.5 rounded-full bg-[#115e59]" />
             <div>
               <div className="font-semibold text-slate-800 dark:text-slate-100">{item.label}</div>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{item.description}</p>

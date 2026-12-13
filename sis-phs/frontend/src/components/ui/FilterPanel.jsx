@@ -4,7 +4,7 @@ import { SlidersHorizontal, X } from 'lucide-react'
 export function FilterPanel({
   title = 'Filter Data',
   description,
-  isOpen,
+  isOpen = false,
   onToggle,
   onReset,
   onApply,
@@ -41,24 +41,24 @@ export function FilterPanel({
       <div className="px-4 sm:px-6 py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between bg-slate-50/80 dark:bg-slate-900/40">
         <div>
           <div className="flex items-center gap-2">
-            <SlidersHorizontal size={16} className="text-teal-600 dark:text-teal-400" />
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white">{title}</h3>
+            <SlidersHorizontal size={16} className="text-[#115e59] dark:text-teal-400" />
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{title}</h3>
           </div>
-          {description ? <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p> : null}
-          {summary ? <p className="mt-2 text-xs font-medium text-slate-500 dark:text-slate-400">{summary}</p> : null}
+          {description ? <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{description}</p> : null}
+          {summary ? <p className="mt-2 text-xs font-bold text-slate-500 dark:text-slate-400">{summary}</p> : null}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 items-center">
           <button
             type="button"
             onClick={onToggle}
-            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors"
+            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs transition-all active:scale-95 cursor-pointer"
           >
             {isOpen ? 'Sembunyikan Filter' : 'Tampilkan Filter'}
           </button>
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-500 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs transition-all active:scale-95 cursor-pointer"
           >
             <X size={14} />
             Reset
@@ -67,7 +67,7 @@ export function FilterPanel({
             <button
               type="button"
               onClick={onApply}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 text-sm font-medium text-white hover:bg-teal-700 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#115e59] text-sm font-bold text-white shadow-xs hover:bg-[#134e4a] transition-all active:scale-95 cursor-pointer"
             >
               Terapkan Filter
             </button>

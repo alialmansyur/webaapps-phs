@@ -30,4 +30,9 @@ class SurveyAnswer extends Model
     {
         return $this->belongsTo(QuestionOption::class, 'answer_option_id');
     }
+
+    public function questionOption(): BelongsTo
+    {
+        return $this->belongsTo(QuestionOption::class, 'answer_option_id');
+    }
 }

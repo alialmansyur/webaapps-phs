@@ -29,7 +29,42 @@ function normalizeMenuItem(raw) {
 
 function normalizeMenuTree(input) {
   if (!Array.isArray(input)) return []
-  return input.map(normalizeMenuItem).filter(Boolean)
+  const items = input.map(normalizeMenuItem).filter(Boolean)
+
+  const isUsersGroup = (item) =>
+    item.code === 'group-users' ||
+    item.id === 'group-users' ||
+    String(item.title || '').trim().toLowerCase() === 'manajemen pengguna'
+
+  const isSettingsGroup = (item) =>
+    item.code === 'group-settings' ||
+    item.id === 'group-settings' ||
+    String(item.title || '').trim().toLowerCase() === 'pengaturan sistem'
+
+  const usersGroupIndex = items.findIndex(isUsersGroup)
+
+  if (usersGroupIndex !== -1) {
+    const usersGroup = items[usersGroupIndex]
+    const userChildren = usersGroup.children || []
+
+    const settingsGroup = items.find(isSettingsGroup)
+
+    if (settingsGroup) {
+      const existingPaths = new Set((settingsGroup.children || []).map((c) => c.path).filter(Boolean))
+      const toAdd = userChildren.filter((c) => !c.path || !existingPaths.has(c.path))
+      settingsGroup.children = [...toAdd, ...(settingsGroup.children || [])]
+      items.splice(usersGroupIndex, 1)
+    } else {
+      items[usersGroupIndex] = {
+        ...usersGroup,
+        code: 'group-settings',
+        id: usersGroup.id === 'group-users' ? 'group-settings' : usersGroup.id,
+        title: 'Pengaturan Sistem',
+      }
+    }
+  }
+
+  return items
 }
 
 function collectMenuPaths(menuTree, target = []) {
@@ -94,6 +129,18 @@ export function getAuthSession() {
   try {
     const session = JSON.parse(raw)
     if (!session?.token) return null
+
+    // Check expiration if available
+    const expiresAt = session?.expires_at || session?.user?.token_expires_at
+    if (expiresAt) {
+      const expTime = new Date(expiresAt).getTime()
+      if (!Number.isNaN(expTime) && Date.now() >= expTime) {
+        localStorage.removeItem(AUTH_STORAGE_KEY)
+        localStorage.removeItem('role')
+        return null
+      }
+    }
+
     return session
   } catch {
     localStorage.removeItem(AUTH_STORAGE_KEY)
@@ -160,7 +207,7 @@ export async function refreshAuthSession() {
   if (!token) return null
 
   const rawBase = import.meta.env.VITE_API_BASE_URL
-  const apiBaseUrl = rawBase && rawBase.trim() ? rawBase.trim() : 'http://localhost:9002/api'
+  const apiBaseUrl = rawBase && rawBase.trim() ? rawBase.trim() : (import.meta.env.DEV ? 'http://localhost:9002/api' : '/api')
   const response = await fetch(`${apiBaseUrl}/auth/me`, {
     method: 'GET',
     headers: {
@@ -181,6 +228,7 @@ export async function refreshAuthSession() {
 
   const nextSession = {
     token,
+    expires_at: body?.token_expires_at || session?.expires_at,
     user: {
       ...body,
       ...mappedUser,

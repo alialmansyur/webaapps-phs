@@ -89,7 +89,7 @@ const initialPeriodRecords = [
 
 const periodTypeMeta = {
   REGULAR: { label: 'Reguler', tone: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300' },
-  FOLLOW_UP: { label: 'Follow Up', tone: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300' },
+  FOLLOW_UP: { label: 'Follow Up', tone: 'bg-teal-50 text-[#115e59] dark:bg-teal-500/10 dark:text-teal-300' },
   PILOT: { label: 'Pilot', tone: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300' },
   SPECIAL: { label: 'Khusus', tone: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' },
 }

@@ -23,8 +23,8 @@ class UpdateProfileRequest extends FormRequest
     {
         return [
             'full_name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:20'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email,' . $this->user()->id],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email', 'max:255', 'unique:users,email,' . $this->user()->id],
         ];
     }
 
@@ -33,9 +33,7 @@ class UpdateProfileRequest extends FormRequest
         return [
             'full_name.required' => 'Nama lengkap wajib diisi.',
             'full_name.max' => 'Nama lengkap maksimal 255 karakter.',
-            'phone.required' => 'Nomor telepon wajib diisi.',
             'phone.max' => 'Nomor telepon maksimal 20 karakter.',
-            'email.required' => 'Email wajib diisi.',
             'email.email' => 'Format email tidak valid.',
             'email.max' => 'Email maksimal 255 karakter.',
             'email.unique' => 'Email ini sudah digunakan akun lain.',

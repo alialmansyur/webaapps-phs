@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { CheckCircle2, XCircle, ChevronLeft, Calendar, User, Hash, AlertTriangle, ShieldCheck, Activity } from 'lucide-react'
+import { CheckCircle2, ChevronLeft, Calendar, User, Hash, AlertTriangle, ShieldCheck, Activity } from 'lucide-react'
 import { apiRequest } from '../../services/api'
+import { getCurrentRole } from '../../services/auth'
 
 export default function SurveySummary() {
   const { id } = useParams()
@@ -33,7 +34,7 @@ export default function SurveySummary() {
     return (
       <div className="flex min-h-[500px] items-center justify-center">
         <div className="flex flex-col items-center space-y-4">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-teal-200 border-t-teal-600"></div>
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-teal-200 border-t-[#115e59]"></div>
           <p className="text-sm font-bold text-slate-500 animate-pulse">Menyiapkan Ringkasan Survei...</p>
         </div>
       </div>
@@ -50,8 +51,13 @@ export default function SurveySummary() {
           <h2 className="text-xl font-bold text-slate-800 dark:text-white">Data Tidak Ditemukan</h2>
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{error || 'Gagal mengambil data survei'}</p>
           <button 
-            onClick={() => navigate('/kader/surveys/history')} 
-            className="mt-6 w-full px-6 py-3 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-2xl text-sm font-bold hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+            onClick={() => {
+              const role = getCurrentRole()
+              if (role === 'puskesmas') navigate('/puskesmas/surveys/database')
+              else if (role === 'admin') navigate('/admin/surveys/database')
+              else navigate('/kader/surveys/history')
+            }} 
+            className="mt-6 w-full px-6 py-3 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-2xl text-sm font-bold hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors cursor-pointer"
           >
             Kembali ke Riwayat
           </button>
@@ -66,29 +72,27 @@ export default function SurveySummary() {
     householdNo,
     householdHead,
     submittedAt,
-    iksScore,
     healthStatus
   } = surveyData
 
   const isSehat = healthStatus === 'SEHAT'
-  const scorePercent = Math.round(iksScore * 100)
 
   return (
     <div className="max-w-4xl mx-auto px-4 pb-24 sm:pb-8 pt-6">
       {/* Header Section */}
       <div className="mb-8 text-center animate-in fade-in slide-in-from-bottom-4 duration-700">
-        <div className="inline-flex items-center justify-center w-20 h-20 mb-6 rounded-full bg-gradient-to-tr from-teal-400 to-emerald-400 text-white shadow-lg shadow-teal-500/30">
+        <div className="inline-flex items-center justify-center w-20 h-20 mb-6 rounded-full bg-gradient-to-tr from-[#115e59] to-[#0f766e] text-white shadow-lg shadow-[#115e59]/30">
           <CheckCircle2 size={40} className="stroke-[2.5]" />
         </div>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-800 dark:text-white mb-3">Survei Selesai!</h1>
         <p className="text-slate-500 dark:text-slate-400 font-medium max-w-lg mx-auto">
-          Data survei berhasil disimpan ke dalam sistem. Berikut adalah ringkasan hasil penilaian Indeks Data Sehat (IKS).
+          Data survei berhasil disimpan ke dalam sistem. Berikut adalah ringkasan hasil penilaian Perilaku Hidup Sehat (PHS).
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 relative z-10">
         
-        {/* IKS Status Card (Main Focus) */}
+        {/* PHS Status Card (Main Focus) */}
         <div className="md:col-span-5 flex flex-col h-full animate-in fade-in slide-in-from-left-4 duration-700 delay-100">
           <div className={`flex-1 rounded-3xl p-8 border ${
             isSehat 
@@ -106,30 +110,19 @@ export default function SurveySummary() {
 
             <div className={`w-24 h-24 rounded-3xl mb-6 flex items-center justify-center transform rotate-3 shadow-lg ${
               isSehat 
-                ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-emerald-500/30' 
+                ? 'bg-gradient-to-br from-emerald-400 to-[#115e59] text-white shadow-emerald-500/30' 
                 : 'bg-gradient-to-br from-rose-400 to-red-500 text-white shadow-rose-500/30'
             }`}>
               {isSehat ? <ShieldCheck size={48} className="stroke-[2]" /> : <Activity size={48} className="stroke-[2]" />}
             </div>
 
-            <h3 className={`text-sm font-black tracking-widest uppercase mb-2 ${
+            <h3 className={`text-sm font-black tracking-widest uppercase mb-3 ${
               isSehat ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
             }`}>
-              Status IKS
+              Status PHS
             </h3>
-            
-            <div className="flex items-baseline gap-1 mb-2">
-              <span className={`text-6xl font-black tracking-tight ${
-                isSehat ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'
-              }`}>
-                {scorePercent}
-              </span>
-              <span className={`text-2xl font-bold ${
-                isSehat ? 'text-emerald-600/70 dark:text-emerald-400/70' : 'text-rose-600/70 dark:text-rose-400/70'
-              }`}>%</span>
-            </div>
 
-            <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full font-bold text-sm ${
+            <div className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl font-black text-2xl sm:text-3xl tracking-tight ${
               isSehat 
                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' 
                 : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
@@ -137,12 +130,12 @@ export default function SurveySummary() {
               {isSehat ? 'SEHAT' : 'TIDAK SEHAT'}
             </div>
 
-            <p className={`mt-6 text-sm font-medium px-4 ${
+            <p className={`mt-5 text-sm font-medium px-4 ${
               isSehat ? 'text-emerald-800/70 dark:text-emerald-200/60' : 'text-rose-800/70 dark:text-rose-200/60'
             }`}>
               {isSehat 
-                ? 'Semua indikator telah terpenuhi (100% Sesuai).' 
-                : 'Terdapat minimal 1 indikator yang tidak terpenuhi.'}
+                ? 'Semua indikator perilaku hidup sehat telah terpenuhi.' 
+                : 'Terdapat minimal 1 indikator yang perlu pembinaan.'}
             </p>
           </div>
         </div>
@@ -151,48 +144,50 @@ export default function SurveySummary() {
         <div className="md:col-span-7 flex flex-col animate-in fade-in slide-in-from-right-4 duration-700 delay-200">
           <div className="flex-1 bg-white dark:bg-slate-800 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-700/60 shadow-sm">
             <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-2">
-              <User className="text-teal-500" size={20} />
+              <User className="text-[#115e59]" size={20} />
               Informasi Responden
             </h3>
 
-            <div className="space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between py-3 border-b border-slate-100 dark:border-slate-700/50 group">
-                <span className="text-sm font-medium text-slate-500 flex items-center gap-2 mb-1 sm:mb-0">
-                  <Hash size={16} className="text-slate-400 group-hover:text-teal-500 transition-colors" />
-                  ID Responden / NIK
+            <div className="divide-y divide-slate-100 dark:divide-slate-700/50">
+              <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-1 sm:gap-4 py-3.5 items-start">
+                <span className="text-sm font-medium text-slate-500 flex items-center gap-2">
+                  <User size={16} className="text-slate-400 shrink-0" />
+                  Nama Responden
                 </span>
-                <div className="text-right flex flex-col">
-                  <span className="font-bold text-slate-800 dark:text-slate-200">{householdNo}</span>
-                  <span className="text-xs font-semibold text-slate-400">{respondentNik}</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200 text-left sm:text-right">
+                  {respondentName || '-'}
+                </span>
+              </div>
+
+              {householdHead && householdHead !== respondentName && (
+                <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-1 sm:gap-4 py-3.5 items-start">
+                  <span className="text-sm font-medium text-slate-500 flex items-center gap-2">
+                    <User size={16} className="text-slate-400 shrink-0" />
+                    Kepala Keluarga
+                  </span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 text-left sm:text-right">
+                    {householdHead}
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-1 sm:gap-4 py-3.5 items-start">
+                <span className="text-sm font-medium text-slate-500 flex items-center gap-2">
+                  <Hash size={16} className="text-slate-400 shrink-0" />
+                  No. KK / NIK
+                </span>
+                <div className="text-left sm:text-right flex flex-col">
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{householdNo || '-'}</span>
+                  <span className="font-mono text-xs font-semibold text-slate-400">{respondentNik || '-'}</span>
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between py-3 border-b border-slate-100 dark:border-slate-700/50 group">
-                <span className="text-sm font-medium text-slate-500 flex items-center gap-2 mb-1 sm:mb-0">
-                  <User size={16} className="text-slate-400 group-hover:text-teal-500 transition-colors" />
-                  Nama Responden
-                </span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 text-right">
-                  {respondentName}
-                </span>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between py-3 border-b border-slate-100 dark:border-slate-700/50 group">
-                <span className="text-sm font-medium text-slate-500 flex items-center gap-2 mb-1 sm:mb-0">
-                  <User size={16} className="text-slate-400 group-hover:text-teal-500 transition-colors" />
-                  Nama Responden
-                </span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 text-right">
-                  {householdHead}
-                </span>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between py-3 group">
-                <span className="text-sm font-medium text-slate-500 flex items-center gap-2 mb-1 sm:mb-0">
-                  <Calendar size={16} className="text-slate-400 group-hover:text-teal-500 transition-colors" />
+              <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-1 sm:gap-4 py-3.5 items-start">
+                <span className="text-sm font-medium text-slate-500 flex items-center gap-2">
+                  <Calendar size={16} className="text-slate-400 shrink-0" />
                   Waktu Submit
                 </span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 text-right bg-slate-50 dark:bg-slate-900/50 px-3 py-1 rounded-lg border border-slate-100 dark:border-slate-700">
+                <span className="font-bold text-slate-800 dark:text-slate-200 text-left sm:text-right">
                   {new Intl.DateTimeFormat('id-ID', {
                     day: '2-digit',
                     month: 'long',
@@ -219,7 +214,7 @@ export default function SurveySummary() {
         </button>
         <button
           onClick={() => navigate('/kader/surveys/history')}
-          className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold border-2 border-teal-500 bg-teal-500 text-white shadow-lg shadow-teal-500/20 hover:bg-teal-600 hover:border-teal-600 transition-all"
+          className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold border-2 border-[#115e59] bg-[#115e59] text-white shadow-lg shadow-[#115e59]/20 hover:bg-[#134e4a] hover:border-[#134e4a] transition-all cursor-pointer"
         >
           Lihat Riwayat Survei
         </button>

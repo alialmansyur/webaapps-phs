@@ -36,7 +36,7 @@ export default function InterventionLog() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState(null)
   const [data, setData] = useState([])
   const [meta, setMeta] = useState({ page: 1, perPage: 5, total: 0, totalPages: 0, from: 0, to: 0 })
@@ -123,7 +123,7 @@ export default function InterventionLog() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <BookOpenText size={22} />
@@ -142,7 +142,7 @@ export default function InterventionLog() {
           className="inline-flex items-center gap-2 self-start rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
         >
           <RefreshCcw size={16} />
-          Refresh Filter
+          Refresh
         </button>
       </div>
 

@@ -1,0 +1,15 @@
+# Robots.txt for SEHATBDG - Sistem Informasi Survei Perilaku Hidup Sehat
+User-agent: *
+Allow: /
+Allow: /login
+Allow: /favicon.svg
+Allow: /backdrop.png
+
+# Disallow internal operational portals from indexing
+Disallow: /admin/
+Disallow: /puskesmas/
+Disallow: /surveyor/
+Disallow: /dinkes/
+Disallow: /api/
+
+Sitemap: https://sehatbdg.bandung.go.id/sitemap.xml

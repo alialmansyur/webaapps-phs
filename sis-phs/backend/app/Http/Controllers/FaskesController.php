@@ -130,9 +130,24 @@ class FaskesController extends Controller
     public function destroy($id)
     {
         $faskes = Faskes::findOrFail($id);
+
+        $kaderCount = \App\Models\User::where('puskesmas_id', $faskes->id)->count();
+        if ($kaderCount > 0) {
+            return response()->json([
+                'message' => "Tidak dapat menghapus faskes {$faskes->name} karena masih memiliki {$kaderCount} kader aktif yang terhubung. Pindahkan kader ke puskesmas resmi terlebih dahulu."
+            ], 422);
+        }
+
+        // Safely detach village references
+        if (method_exists($faskes, 'villages')) {
+            $faskes->villages()->detach();
+        }
+
         $faskes->delete();
 
-        return response()->json(null, 204);
+        return response()->json([
+            'message' => 'Fasilitas kesehatan berhasil dihapus.'
+        ], 200);
     }
 
     public function stats()

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download, Eye, Landmark, RefreshCcw } from 'lucide-react'
 import { StatCard } from '../../components/ui/StatCard'
 import { FilterBar } from '../../components/ui/FilterBar'
@@ -9,12 +9,12 @@ import { AdminDataPageSkeleton } from '../../components/ui/AdminDataPageSkeleton
 import { TableActionButton } from '../../components/ui/TableActionButton'
 import { useAdminPageSkeleton } from '../../hooks/useAdminPageSkeleton'
 import { exportRowsToExcel } from '../../utils/exportExcel'
+import { ExportOfficialPhsButton } from './ExportOfficialPhsButton'
 import {
-  getAggregateStatusMeta,
-  getDesaReportRecords,
-  getDesaReportStats,
-  getTargetReportOptions,
-} from '../../services/operationalData'
+  fetchDesaReportOptions,
+  fetchDesaReportRecords,
+  fetchDesaReportStats,
+} from '../../services/adminReportsData'
 import {
   ApexChart,
   buildChartOptions,
@@ -22,116 +22,150 @@ import {
   InfoBlock,
   InsightTextCard,
   SelectField,
+  ToneBadge,
 } from './reportComponents'
 
 const defaultFilters = {
   year: '2026',
-  period: 'semester-1',
-  districtId: '',
-  puskesmasId: '',
+  periodId: '',
   villageId: '',
   status: '',
 }
 
 function formatNumber(value) {
-  return new Intl.NumberFormat('id-ID').format(value)
+  return new Intl.NumberFormat('id-ID').format(value || 0)
 }
 
 export default function ReportDesa() {
-  const { isLoading, triggerSkeleton } = useAdminPageSkeleton()
+  const { isLoading: isSkeletonLoading, triggerSkeleton } = useAdminPageSkeleton()
+  const [isLoading, setIsLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState(null)
 
-  const options = getTargetReportOptions({
-    districtId: filters.districtId,
-    puskesmasId: filters.puskesmasId,
+  const [options, setOptions] = useState({ years: [], periods: [], villages: [], targetValue: 19 })
+  const [data, setData] = useState([])
+  const [meta, setMeta] = useState(null)
+  const [stats, setStats] = useState({
+    totalVillages: 0,
+    surveyedVillages: 0,
+    totalRespondents: 0,
+    overallIks: 0,
+    targetValue: 19,
+    achievedCount: 0,
+    notAchievedCount: 0,
+    noDataCount: 0,
+    lowestIndicator: '-',
+    lowestIndicatorPct: 0,
   })
+  const [charts, setCharts] = useState({ categories: [], healthyPct: [] })
+  const [strongest, setStrongest] = useState(null)
+  const [weakest, setWeakest] = useState(null)
 
-  const { data, meta } = useMemo(() => getDesaReportRecords({
-    page,
-    perPage: 5,
-    search,
-    districtId: filters.districtId,
-    puskesmasId: filters.puskesmasId,
-    villageId: filters.villageId,
-    status: filters.status,
-  }), [filters.districtId, filters.puskesmasId, filters.status, filters.villageId, page, search])
-  const exportRows = useMemo(
-    () => getDesaReportRecords({ page: 1, perPage: 999, search, districtId: filters.districtId, puskesmasId: filters.puskesmasId, villageId: filters.villageId, status: filters.status }).data,
-    [filters.districtId, filters.puskesmasId, filters.status, filters.villageId, search],
-  )
-  const stats = useMemo(() => getDesaReportStats(exportRows), [exportRows])
+  const [appliedFilters, setAppliedFilters] = useState(filters)
+  const appliedFiltersJson = JSON.stringify(appliedFilters)
 
-  const chart = useMemo(() => ({
-    series: [
-      { name: '% Sehat', data: exportRows.map((row) => row.healthyPct) },
-      { name: '% Tidak Sehat', data: exportRows.map((row) => row.unhealthyPct) },
-    ],
-    options: buildChartOptions({
-      chartType: 'bar',
-      categories: exportRows.map((row) => row.villageName.replace('Desa ', '')),
-      colors: ['#10b981', '#ef4444'],
-      showLegend: true,
-      tooltipFormatter: (value) => `${Math.round(value)}%`,
-    }),
-  }), [exportRows])
+  useEffect(() => {
+    fetchDesaReportOptions()
+      .then((res) => {
+        if (res) setOptions(res)
+      })
+      .catch(console.error)
+  }, [])
 
-  const strongest = useMemo(() => exportRows.slice().sort((a, b) => b.avgIks - a.avgIks)[0], [exportRows])
-  const weakest = useMemo(() => exportRows.slice().sort((a, b) => a.avgIks - b.avgIks)[0], [exportRows])
-  const activeFilterCount = Object.values(filters).filter(Boolean).length + (search ? 1 : 0)
+  useEffect(() => {
+    setIsLoading(true)
+    const activeFilters = JSON.parse(appliedFiltersJson)
+
+    Promise.all([
+      fetchDesaReportRecords({ page, perPage: 10, search, ...activeFilters }),
+      fetchDesaReportStats({ search, ...activeFilters }),
+    ])
+      .then(([recordsRes, statsRes]) => {
+        if (recordsRes) {
+          setData(recordsRes.data || [])
+          setMeta(recordsRes.meta || null)
+          if (recordsRes.charts) setCharts(recordsRes.charts)
+          if (recordsRes.strongest) setStrongest(recordsRes.strongest)
+          if (recordsRes.weakest) setWeakest(recordsRes.weakest)
+        }
+        if (statsRes) {
+          setStats(statsRes)
+        }
+      })
+      .catch(console.error)
+      .finally(() => setIsLoading(false))
+  }, [page, search, appliedFiltersJson])
+
+  const chart = useMemo(() => {
+    const cats = charts.categories || []
+    const pcts = charts.healthyPct || []
+    return {
+      series: [
+        { name: '% Sehat (PHS)', data: pcts },
+      ],
+      options: buildChartOptions({
+        chartType: 'bar',
+        categories: cats.map((name) => name.replace(/^Desa\s+/i, '')),
+        colors: ['#10b981'],
+        showLegend: false,
+        tooltipFormatter: (value) => `${value}%`,
+      }),
+    }
+  }, [charts])
+
+  const activeFilterCount = Object.values(appliedFilters).filter(Boolean).length + (search ? 1 : 0)
 
   const handleFilterChange = (key, value) => {
-    setFilters((current) => {
-      const next = { ...current, [key]: value }
-      if (key === 'districtId') {
-        next.puskesmasId = ''
-        next.villageId = ''
-      }
-      if (key === 'puskesmasId') {
-        next.villageId = ''
-      }
-      return next
-    })
-    setPage(1)
+    setFilters((current) => ({ ...current, [key]: value }))
   }
 
   const handleReset = () => {
     setSearch('')
     setFilters(defaultFilters)
+    setAppliedFilters(defaultFilters)
     setPage(1)
   }
 
-  const handleExport = () => {
-    exportRowsToExcel({
-      filename: 'laporan-desa-puskesmas',
-      sheetName: 'Laporan Desa',
-      columns: ['Desa', 'Kecamatan', 'Puskesmas', 'Responden', 'IKS', '% Sehat', '% Tidak Sehat', 'Belum Divalidasi', 'Indikator Dominan', 'Status'],
-      rows: exportRows.map((row) => [
-        row.villageName,
-        row.districtName,
-        row.puskesmasName,
-        row.totalRespondents,
-        row.avgIks,
-        row.healthyPct,
-        row.unhealthyPct,
-        row.backlog,
-        row.dominantIndicator,
-        getAggregateStatusMeta(row.status).label,
-      ]),
-    })
+  const handleApply = () => {
+    setAppliedFilters(filters)
+    setPage(1)
   }
 
-  if (isLoading) {
+  const handleExport = async () => {
+    try {
+      const res = await fetchDesaReportRecords({ page: 1, perPage: 999, search, ...appliedFilters })
+      const exportRows = res?.data || []
+      exportRowsToExcel({
+        filename: 'laporan-capaian-desa-puskesmas',
+        sheetName: 'Capaian Desa',
+        columns: ['Desa', 'Kecamatan', 'Puskesmas', 'Responden', '% Sehat (PHS)', 'Target', 'Status', 'Indikator Terendah'],
+        rows: exportRows.map((row) => [
+          row.villageName,
+          row.districtName,
+          row.puskesmasName,
+          row.artTotal,
+          `${row.iks}%`,
+          `${row.targetValue}%`,
+          row.statusLabel,
+          row.lowestIndicator,
+        ]),
+      })
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  if (isSkeletonLoading) {
     return (
       <AdminDataPageSkeleton
         title="Laporan Capaian Desa"
-        description="Rekap capaian desa wilayah kerja."
+        description="Rekap capaian desa wilayah kerja Puskesmas berdasarkan target PHS."
         icon={<Landmark size={22} />}
         tableColumnCount={8}
-        filterFieldCount={6}
+        filterFieldCount={4}
         chartCount={2}
       />
     )
@@ -139,14 +173,16 @@ export default function ReportDesa() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <Landmark size={22} />
           </div>
           <div>
             <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Laporan Capaian Desa</h2>
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Rekap capaian desa wilayah kerja.</p>
+            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+              Rekap capaian desa wilayah kerja Puskesmas terhadap target PHS ({stats.targetValue || 19}%).
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -159,40 +195,85 @@ export default function ReportDesa() {
             className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
+          <ExportOfficialPhsButton initialFilters={appliedFilters} />
           <button type="button" onClick={handleExport} className="master-primary-btn px-4 py-3 text-sm font-semibold">
             <Download size={16} />
-            Export Excel
+            Export Ringkas
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Desa Tampil" value={String(stats.villages)} subtitle="Jumlah desa pada filter aktif" color="blue" icon={<Landmark size={22} />} />
-        <StatCard title="Responden" value={formatNumber(stats.totalRespondents)} subtitle="Akumulasi responden seluruh desa" color="teal" icon={<Landmark size={22} />} />
-        <StatCard title="Rata-rata IKS" value={stats.avgIks} subtitle="Membaca kualitas capaian per desa" color="emerald" icon={<Landmark size={22} />} />
-        <StatCard title="Belum Divalidasi" value={formatNumber(stats.totalBacklog)} subtitle={`${stats.avgHealthy}% sehat rata-rata`} color="amber" icon={<Landmark size={22} />} />
+        <StatCard
+          title="Desa Terdata"
+          value={`${stats.surveyedVillages || 0} / ${stats.totalVillages || 0}`}
+          subtitle="Desa memiliki survei"
+          color="blue"
+          icon={<Landmark size={22} />}
+        />
+        <StatCard
+          title="Total Responden"
+          value={formatNumber(stats.totalRespondents)}
+          subtitle="ART disurvei di wilayah binaan"
+          color="teal"
+          icon={<Landmark size={22} />}
+        />
+        <StatCard
+          title="% Individu Sehat (PHS)"
+          value={`${stats.overallIks}%`}
+          subtitle={`Target resmi: ${stats.targetValue}%`}
+          color={stats.overallIks >= stats.targetValue ? 'emerald' : 'amber'}
+          icon={<Landmark size={22} />}
+        />
+        <StatCard
+          title="Capaian Terendah"
+          value={`${stats.lowestIndicatorPct ?? 0}%`}
+          subtitle={
+            stats.lowestIndicator && stats.lowestIndicator !== '-'
+              ? `Indikator: ${stats.lowestIndicator}`
+              : 'Prioritas pembinaan wilayah'
+          }
+          color="rose"
+          icon={<Landmark size={22} />}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <ChartCard eyebrow="Distribusi Desa" title="Perbandingan sehat vs tidak sehat" description="Membantu Puskesmas melihat desa mana yang perlu intervensi atau validasi tambahan." className="xl:col-span-2">
-          <ApexChart type="bar" series={chart.series} options={chart.options} height={320} />
+        <ChartCard
+          eyebrow="Distribusi Capaian Desa"
+          title="% Individu Sehat per Desa"
+          description={`Garis target resmi: ${stats.targetValue}%. Desa di bawah target memerlukan intervensi.`}
+          className="xl:col-span-2"
+        >
+          {charts.categories?.length > 0 ? (
+            <ApexChart type="bar" series={chart.series} options={chart.options} height={320} />
+          ) : (
+            <div className="flex h-64 items-center justify-center text-sm text-slate-400">
+              Belum ada data survei untuk grafik.
+            </div>
+          )}
         </ChartCard>
         <InsightTextCard
           title="Highlight Wilayah"
           accent="emerald"
-          description="Ringkasannya diposisikan untuk mendukung briefing internal Puskesmas tanpa harus membaca seluruh tabel."
+          description="Ringkasan desa terkuat dan area yang memerlukan pembinaan terpadu."
           items={[
             {
-              label: 'Desa terkuat',
-              caption: strongest ? `${strongest.villageName} dengan ${strongest.totalRespondents} responden` : 'Belum ada data',
-              value: strongest ? strongest.avgIks.toFixed(2) : '-',
+              label: 'Desa Capaian Tertinggi',
+              caption: strongest ? `${strongest.villageName} (${formatNumber(strongest.artTotal)} responden)` : 'Belum ada data',
+              value: strongest ? `${strongest.iks}%` : '-',
             },
             {
-              label: 'Desa terlemah',
-              caption: weakest ? `${weakest.dominantIndicator} menjadi isu dominan` : 'Belum ada data',
-              value: weakest ? weakest.avgIks.toFixed(2) : '-',
+              label: 'Desa Memerlukan Perhatian',
+              caption: weakest ? `${weakest.villageName} (Isu: ${weakest.lowestIndicator})` : 'Belum ada data',
+              value: weakest ? `${weakest.iks}%` : '-',
+            },
+            {
+              label: 'Status Wilayah Kerja',
+              caption: `${stats.achievedCount || 0} Tercapai • ${stats.notAchievedCount || 0} Belum • ${stats.noDataCount || 0} Tanpa Data`,
+              value: `${stats.totalVillages || 0} Desa`,
             },
           ]}
         />
@@ -200,12 +281,16 @@ export default function ReportDesa() {
 
       <div className="master-card-shell flex flex-col overflow-hidden">
         <FilterBar
-          placeholder="Cari desa, kecamatan, puskesmas, atau indikator dominan..."
+          placeholder="Cari nama desa..."
           onSearch={(value) => {
             setSearch(value)
             setPage(1)
           }}
-          leftSlot={<div className="text-xs font-medium text-slate-500 dark:text-slate-400">{activeFilterCount ? `${activeFilterCount} filter aktif` : 'Belum ada filter aktif'}</div>}
+          leftSlot={
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {activeFilterCount ? `${activeFilterCount} filter aktif` : 'Belum ada filter aktif'}
+            </div>
+          }
         >
           <button
             type="button"
@@ -221,35 +306,79 @@ export default function ReportDesa() {
           isOpen={showFilters}
           onToggle={() => setShowFilters((value) => !value)}
           onReset={handleReset}
-          description="Saring laporan berdasarkan periode, hierarki wilayah, dan status capaian untuk mempercepat analisis Puskesmas."
+          onApply={handleApply}
+          description="Saring laporan berdasarkan periode dan status capaian."
         >
-          <SelectField label="Tahun" value={filters.year} onChange={(value) => handleFilterChange('year', value)} options={options.years.map((item) => ({ value: item, label: item }))} />
-          <SelectField label="Periode" value={filters.period} onChange={(value) => handleFilterChange('period', value)} options={options.periods} />
-          <SelectField label="Kecamatan" value={filters.districtId} onChange={(value) => handleFilterChange('districtId', value)} options={[{ value: '', label: 'Semua Kecamatan' }, ...options.districts.map((item) => ({ value: item.id, label: item.name }))]} />
-          <SelectField label="Puskesmas" value={filters.puskesmasId} onChange={(value) => handleFilterChange('puskesmasId', value)} options={[{ value: '', label: 'Semua Puskesmas' }, ...options.puskesmas.map((item) => ({ value: item.id, label: item.name }))]} />
-          <SelectField label="Desa" value={filters.villageId} onChange={(value) => handleFilterChange('villageId', value)} options={[{ value: '', label: 'Semua Desa' }, ...options.villages.map((item) => ({ value: item.id, label: item.name }))]} />
-          <SelectField label="Status" value={filters.status} onChange={(value) => handleFilterChange('status', value)} options={[{ value: '', label: 'Semua Status' }, { value: 'STABLE', label: 'Stabil' }, { value: 'WARNING', label: 'Waspada' }, { value: 'PRIORITY', label: 'Prioritas' }]} />
+          <SelectField
+            label="Tahun"
+            value={filters.year}
+            onChange={(value) => handleFilterChange('year', value)}
+            options={(options.years || []).map((item) => ({ value: item, label: item }))}
+          />
+          <SelectField
+            label="Periode"
+            value={filters.periodId}
+            onChange={(value) => handleFilterChange('periodId', value)}
+            options={[{ value: '', label: 'Semua Periode' }, ...(options.periods || []).map((p) => ({ value: p.value, label: p.label }))]}
+          />
+          <SelectField
+            label="Desa"
+            value={filters.villageId}
+            onChange={(value) => handleFilterChange('villageId', value)}
+            options={[{ value: '', label: 'Semua Desa Binaan' }, ...(options.villages || []).map((item) => ({ value: item.id, label: item.name }))]}
+          />
+          <SelectField
+            label="Status Capaian"
+            value={filters.status}
+            onChange={(value) => handleFilterChange('status', value)}
+            options={[
+              { value: '', label: 'Semua Status' },
+              { value: 'ACHIEVED', label: 'Tercapai' },
+              { value: 'NOT_ACHIEVED', label: 'Belum Tercapai' },
+              { value: 'NO_DATA', label: 'Belum Ada Data' },
+            ]}
+          />
         </FilterPanel>
 
         <div className="p-6">
           <DataTable
-            headers={['Desa', 'Responden', 'IKS', '% Sehat', '% Tidak Sehat', 'Belum Divalidasi', 'Indikator', 'Aksi']}
+            headers={['Desa', 'Kecamatan', 'Responden', '% Sehat (PHS)', 'Target', 'Status', 'Indikator Terendah', 'Aksi']}
             pagination={meta}
             onPageChange={setPage}
+            isLoading={isLoading}
             emptyState="Belum ada data desa yang cocok dengan filter aktif."
           >
             {data.map((record) => (
               <tr key={record.id} className="align-top transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/40">
                 <td className="px-6 py-4">
                   <div className="font-semibold text-slate-800 dark:text-white">{record.villageName}</div>
-                  <div className="text-sm text-slate-500 dark:text-slate-400">{record.districtName}</div>
+                  <div className="text-xs text-slate-400">{record.puskesmasName}</div>
                 </td>
-                <td className="px-6 py-4 text-sm font-semibold text-slate-800 dark:text-white">{formatNumber(record.totalRespondents)}</td>
-                <td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{record.avgIks.toFixed(2)}</td>
-                <td className="px-6 py-4 text-sm text-emerald-700 dark:text-emerald-300">{record.healthyPct}%</td>
-                <td className="px-6 py-4 text-sm text-rose-700 dark:text-rose-300">{record.unhealthyPct}%</td>
-                <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{formatNumber(record.backlog)}</td>
-                <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{record.dominantIndicator}</td>
+                <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{record.districtName}</td>
+                <td className="px-6 py-4 text-sm font-semibold text-slate-800 dark:text-white">{formatNumber(record.artTotal)}</td>
+                <td className="px-6 py-4 font-bold text-slate-800 dark:text-white">
+                  {record.artTotal > 0 ? `${record.iks}%` : '-'}
+                </td>
+                <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">{record.targetValue}%</td>
+                <td className="px-6 py-4">
+                  <ToneBadge
+                    tone={
+                      record.status === 'ACHIEVED'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : record.status === 'NOT_ACHIEVED'
+                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300'
+                        : 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300'
+                    }
+                  >
+                    {record.statusLabel}
+                  </ToneBadge>
+                </td>
+                <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">
+                  {record.lowestIndicator}
+                  {record.lowestIndicatorPct !== null && record.lowestIndicatorPct !== undefined ? (
+                    <span className="ml-1 text-xs text-slate-400">({record.lowestIndicatorPct}%)</span>
+                  ) : null}
+                </td>
                 <td className="px-6 py-4">
                   <div className="flex items-center gap-2 whitespace-nowrap">
                     <TableActionButton icon={<Eye size={16} />} label="Detail Desa" onClick={() => setSelectedRecord(record)} />
@@ -264,28 +393,66 @@ export default function ReportDesa() {
       <Modal
         open={Boolean(selectedRecord)}
         onClose={() => setSelectedRecord(null)}
-        title={selectedRecord ? `Detail ${selectedRecord.villageName}` : 'Detail Desa'}
-        description="Drilldown singkat untuk capaian desa, antrean validasi, dan isu dominan yang perlu dikawal."
+        title={selectedRecord ? `Detail Capaian ${selectedRecord.villageName}` : 'Detail Desa'}
+        description="Rincian capaian indikator survei terpadu dan status capaian target."
         footer={(
-          <button type="button" onClick={() => setSelectedRecord(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
+          <button
+            type="button"
+            onClick={() => setSelectedRecord(null)}
+            className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
+          >
             Tutup
           </button>
         )}
       >
         {selectedRecord ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <InfoBlock label="Desa" value={selectedRecord.villageName} />
-            <InfoBlock label="Kecamatan" value={selectedRecord.districtName} />
-            <InfoBlock label="Puskesmas" value={selectedRecord.puskesmasName} />
-            <InfoBlock label="Responden" value={formatNumber(selectedRecord.totalRespondents)} />
-            <InfoBlock label="IKS" value={selectedRecord.avgIks.toFixed(2)} tone={selectedRecord.avgIks >= 0.7 ? 'success' : selectedRecord.avgIks >= 0.5 ? 'warning' : 'danger'} />
-            <InfoBlock label="Belum Divalidasi" value={formatNumber(selectedRecord.backlog)} tone={selectedRecord.backlog > 25 ? 'danger' : 'warning'} />
-            <InfoBlock label="% Sehat" value={`${selectedRecord.healthyPct}%`} />
-            <InfoBlock label="Indikator Dominan" value={selectedRecord.dominantIndicator} />
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+              <InfoBlock label="Desa" value={selectedRecord.villageName} />
+              <InfoBlock label="Puskesmas" value={selectedRecord.puskesmasName} />
+              <InfoBlock label="Kecamatan" value={selectedRecord.districtName} />
+              <InfoBlock label="Total Responden" value={formatNumber(selectedRecord.artTotal)} />
+              <InfoBlock
+                label="% Individu Sehat (PHS)"
+                value={selectedRecord.artTotal > 0 ? `${selectedRecord.iks}%` : '0%'}
+                tone={selectedRecord.status === 'ACHIEVED' ? 'success' : selectedRecord.status === 'NOT_ACHIEVED' ? 'danger' : 'neutral'}
+              />
+              <InfoBlock label="Target Periode" value={`${selectedRecord.targetValue}%`} />
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
+              <h4 className="mb-3 text-sm font-bold text-slate-800 dark:text-white">Rincian Capaian Indikator Terpadu</h4>
+              <div className="divide-y divide-slate-100 overflow-x-auto dark:divide-slate-800">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="text-slate-400">
+                      <th className="py-2">Indikator</th>
+                      <th className="py-2">Sasaran (ART)</th>
+                      <th className="py-2">Memenuhi (Sehat)</th>
+                      <th className="py-2">Perlu Pembinaan</th>
+                      <th className="py-2 text-right">Capaian %</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {Object.values(selectedRecord.indicators || {}).map((ind, i) => (
+                      <tr key={i} className="text-slate-700 dark:text-slate-300">
+                        <td className="py-2 font-medium">
+                          {ind.name}
+                          <span className="block text-[10px] text-slate-400">Usia &ge; {ind.min_age} th</span>
+                        </td>
+                        <td className="py-2">{formatNumber(ind.target_respondents)}</td>
+                        <td className="py-2 font-semibold text-emerald-600">{formatNumber(ind.healthy_count)}</td>
+                        <td className="py-2 font-semibold text-rose-500">{formatNumber(ind.unhealthy_count)}</td>
+                        <td className="py-2 text-right font-bold text-slate-900 dark:text-white">{ind.healthy_pct}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         ) : null}
       </Modal>
     </div>
   )
 }
-

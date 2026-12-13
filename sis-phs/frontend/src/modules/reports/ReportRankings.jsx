@@ -22,6 +22,7 @@ import {
   InsightTextCard,
   SelectField,
 } from './reportComponents'
+import { ExportOfficialPhsButton } from './ExportOfficialPhsButton'
 
 const defaultFilters = {
   year: new Date().getFullYear().toString(),
@@ -45,7 +46,7 @@ export default function ReportRankings() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState(null)
   
   // For exporting and chart
@@ -167,7 +168,7 @@ export default function ReportRankings() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <Building2 size={22} />
@@ -184,8 +185,9 @@ export default function ReportRankings() {
             className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
+          <ExportOfficialPhsButton initialFilters={appliedFilters} />
         </div>
       </div>
 

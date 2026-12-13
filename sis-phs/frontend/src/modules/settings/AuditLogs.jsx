@@ -43,7 +43,7 @@ export default function AuditLogs() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedAudit, setSelectedAudit] = useState(null)
 
   const options = useMemo(() => getAuditOptions(auditRecords), [auditRecords])
@@ -116,7 +116,7 @@ export default function AuditLogs() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <ShieldAlert size={22} />
@@ -136,11 +136,11 @@ export default function AuditLogs() {
             className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
           <button type="button" onClick={handleExport} className="master-primary-btn px-4 py-3 text-sm font-semibold">
             <Download size={16} />
-            Export Log
+            Export
           </button>
         </div>
       </div>
@@ -161,7 +161,7 @@ export default function AuditLogs() {
           }}
           leftSlot={<div className="text-xs font-medium text-slate-500 dark:text-slate-400">{activeFilterCount > 0 ? `${activeFilterCount} filter aktif` : 'Belum ada filter aktif'}</div>}
         >
-          <select value={filters.datePreset} onChange={(event) => handleFilterChange('datePreset', event.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+          <select value={filters.datePreset} onChange={(event) => handleFilterChange('datePreset', event.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
             {options.datePresets.map((item) => (
               <option key={item.value} value={item.value}>{item.label}</option>
             ))}
@@ -298,7 +298,7 @@ function SelectField({ label, value, onChange, options }) {
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+        className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>

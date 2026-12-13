@@ -15,10 +15,14 @@ class Intervention extends Model
     protected $fillable = [
         'survey_id',
         'kader_id',
-        'topic',
+        'indicator_id',
+        'topic', 
         'result',
         'follow_up',
         'next_visit_at',
+        'status',
+        'resurvey_id',
+        'outcome_notes',
     ];
 
     public function survey(): BelongsTo
@@ -29,5 +33,15 @@ class Intervention extends Model
     public function kader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'kader_id');
+    }
+
+    public function indicator(): BelongsTo
+    {
+        return $this->belongsTo(Indicator::class, 'indicator_id');
+    }
+
+    public function resurvey(): BelongsTo
+    {
+        return $this->belongsTo(Survey::class, 'resurvey_id');
     }
 }

@@ -17,6 +17,7 @@ import {
 } from '../../services/liveAdminApi'
 import { apiRequest } from '../../services/api' // using apiRequest directly for mutating
 import { toast } from 'react-toastify'
+import { getAuthSession, getCurrentRole } from '../../services/auth'
 
 const defaultFilters = {
   village: null, // {value, label}
@@ -37,10 +38,17 @@ function formatDateTime(value) {
 
 export default function UserKader() {
   const { isLoading, triggerSkeleton } = useAdminPageSkeleton()
+  const role = getCurrentRole()
+  const session = getAuthSession()
+  const isPuskesmas = role === 'puskesmas'
+  const userPuskesmas = session?.user?.puskesmas_id
+    ? { value: session.user.puskesmas_id, label: session.user.duty_location || 'Puskesmas' }
+    : null
+
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedUser, setSelectedUser] = useState(null)
   const [showFormModal, setShowFormModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
@@ -85,8 +93,11 @@ export default function UserKader() {
       setData(response?.data || [])
       setMeta(response?.meta || { page: 1, perPage: 5, total: 0, totalPages: 1, from: 0, to: 0 })
       setIsTableLoading(false)
-    }).catch(() => {
-      if (alive) setIsTableLoading(false)
+    }).catch((err) => {
+      if (alive) {
+        setIsTableLoading(false)
+        toast.error(err?.message || 'Gagal memuat data kader.')
+      }
     })
     return () => { alive = false }
   }, [filters.puskesmas, filters.village, filters.status, page, search])
@@ -117,7 +128,7 @@ export default function UserKader() {
   const handleAddClick = () => {
     setFormData({
       id: null, full_name: '', username: '', phone: '', kader_code: '', coverage_area: '',
-      puskesmas: null, village: null, is_active: true, password: ''
+      puskesmas: isPuskesmas ? userPuskesmas : null, village: null, is_active: true, password: ''
     })
     setShowFormModal(true)
   }
@@ -196,7 +207,8 @@ export default function UserKader() {
         toast.success(`Status kader berhasil ${!record.isActive ? 'diaktifkan' : 'dinonaktifkan'}.`)
       } else if (type === 'reset') {
         const res = await apiRequest(`/admin/users/kader/${record.id}/reset-password`, { method: 'POST' })
-        toast.success(`Berhasil mereset password. Token reset: ${res.data?.token || '-'}`)
+        const temporaryPassword = res?.data?.temporaryPassword || res?.data?.token || '-'
+        toast.success(`Berhasil mereset password kader ${record.username}. Password baru: ${temporaryPassword}`, { autoClose: 10000 })
         setActionModal({ open: false, type: '', record: null })
       }
     } catch (err) {
@@ -221,7 +233,7 @@ export default function UserKader() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-6">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <Users size={22} />
@@ -241,16 +253,18 @@ export default function UserKader() {
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
-          <button
-            type="button"
-            onClick={() => setShowImportModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-          >
-            <FileUp size={16} />
-            Import Kader
-          </button>
+          {!isPuskesmas && (
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            >
+              <FileUp size={16} />
+              Import
+            </button>
+          )}
           <button
             type="button"
             onClick={handleAddClick}
@@ -281,7 +295,7 @@ export default function UserKader() {
           <select
             value={filters.status}
             onChange={(event) => handleFilterChange('status', event.target.value)}
-            className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:text-white"
+            className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:text-white"
           >
             <option value="">Semua Status</option>
             {options.statuses.map((item) => (
@@ -305,10 +319,11 @@ export default function UserKader() {
         >
           <AsyncSelectField
             label="Puskesmas"
-            placeholder="Ketik 3 huruf..."
-            value={filters.puskesmas}
+            placeholder={isPuskesmas ? (userPuskesmas?.label || 'Puskesmas Anda') : "Ketik 3 huruf..."}
+            value={isPuskesmas ? userPuskesmas : filters.puskesmas}
             onChange={(val) => handleFilterChange('puskesmas', val)}
             fetchFn={searchFaskes}
+            disabled={isPuskesmas}
           />
           <AsyncSelectField
             label="Desa"
@@ -445,6 +460,7 @@ export default function UserKader() {
             value={formData.puskesmas}
             onChange={(val) => setFormData({...formData, puskesmas: val, village: null})}
             fetchFn={searchFaskes}
+            disabled={isPuskesmas}
           />
           <AsyncSelectField
             label="Desa"
@@ -504,7 +520,7 @@ export default function UserKader() {
         open={actionModal.open}
         onClose={() => setActionModal({ open: false, type: '', record: null })}
         title={actionModal.type === 'status' ? "Konfirmasi Status" : "Konfirmasi Reset Password"}
-        description={actionModal.type === 'status' ? "Ubah status akses kader." : "Reset password kader ke token acak."}
+        description={actionModal.type === 'status' ? "Ubah status akses kader." : "Reset password kader ke password sementara acak."}
         size="sm"
         footer={(
           <>
@@ -522,7 +538,7 @@ export default function UserKader() {
               disabled={isSubmitting}
               className={`px-4 py-2.5 rounded-xl text-white text-sm font-medium transition-colors ${actionModal.type === 'status' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-red-600 hover:bg-red-700'}`}
             >
-              {isSubmitting ? 'Memproses...' : (actionModal.type === 'status' ? 'Ya, Ubah Status' : 'Ya, Reset')}
+              {isSubmitting ? 'Memproses...' : (actionModal.type === 'status' ? 'Ya, Ubah Status' : 'Ya, Reset Password')}
             </button>
           </>
         )}
@@ -531,7 +547,7 @@ export default function UserKader() {
           {actionModal.type === 'status' ? (
             <p>Anda akan <strong>{actionModal.record?.isActive ? 'menonaktifkan' : 'mengaktifkan'}</strong> kader <strong>{actionModal.record?.username}</strong>. Lanjutkan?</p>
           ) : (
-            <p>Password akun kader <strong>{actionModal.record?.username}</strong> akan direset. Anda akan menerima token baru setelah ini.</p>
+            <p>Password akun kader <strong>{actionModal.record?.username}</strong> akan direset ke password sementara baru, dan sesi login aktif akan dicabut. Lanjutkan?</p>
           )}
         </div>
       </Modal>
@@ -546,7 +562,7 @@ function SelectField({ label, value, onChange, options }) {
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+        className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#115e59]/50"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
@@ -566,7 +582,7 @@ function InputField({ label, placeholder, value, onChange, type = "text" }) {
         placeholder={placeholder}
         value={value}
         onChange={onChange}
-        className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+        className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#115e59]/50"
       />
     </label>
   )
@@ -612,7 +628,7 @@ function AsyncSelectField({ label, placeholder, value, onChange, fetchFn, disabl
     <div className="space-y-2 text-sm relative" ref={wrapperRef}>
       <span className="font-semibold text-slate-700 dark:text-slate-200">{label}</span>
       <div 
-        className={`w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus-within:ring-2 focus-within:ring-teal-500/50 flex items-center ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-text'}`}
+        className={`w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus-within:ring-2 focus-within:ring-[#115e59]/50 flex items-center ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-text'}`}
         onClick={() => !disabled && setIsOpen(true)}
       >
         {value && !isOpen ? (

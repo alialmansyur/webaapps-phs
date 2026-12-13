@@ -26,4 +26,18 @@ abstract class UserUpsertRequest extends FormRequest
             'must_reset_password' => ['sometimes', 'boolean'],
         ];
     }
+
+    public function messages(): array
+    {
+        return [
+            'username.unique' => 'Username sudah digunakan akun lain.',
+            'email.unique' => 'Email sudah digunakan akun lain.',
+            'password.min' => 'Password minimal 8 karakter.',
+            'puskesmas_id.required_if' => 'Puskesmas wajib dipilih untuk role Puskesmas.',
+            'puskesmas_id.required' => 'Puskesmas wajib dipilih.',
+            'village_id.required' => 'Desa wajib dipilih.',
+            'kader_code.required' => 'Kode kader wajib diisi.',
+            'kader_code.unique' => 'Kode kader sudah digunakan kader lain.',
+        ];
+    }
 }

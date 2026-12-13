@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\CacheBooster;
 use App\Models\Faskes;
-use App\Models\Period;
-use App\Models\Survey;
 use App\Models\Intervention;
+use App\Models\InterventionCase;
+use App\Models\Period;
+use App\Models\SummarySurvey;
+use App\Models\Survey;
 use App\Models\User;
+use App\Models\YearlyTarget;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,174 +23,334 @@ class DashboardController extends Controller
         $user = Auth::user();
         $filter = $request->query('filter', 'week');
 
-        $cacheVersion = \App\Helpers\CacheBooster::getVersion("dashboard_kader_{$user->id}");
+        $cacheVersion = CacheBooster::getVersion("dashboard_kader_{$user->id}");
         $cacheKey = "dashboard_kader_{$user->id}_{$filter}_v{$cacheVersion}";
-        
-        $data = \App\Helpers\CacheBooster::remember($cacheKey, 60 * 5, function () use ($user, $filter) {
+
+        $data = CacheBooster::remember($cacheKey, 60 * 5, function () use ($user, $filter) {
             $draftSurveys = Survey::where('surveyor_user_id', $user->id)
                 ->where('status', 'DRAFT')
                 ->count();
-            $activeInterventions = Intervention::where('kader_id', $user->id)->count();
+
+            // 1. Unified Active Interventions: prefer new InterventionCase, fallback to legacy Intervention
+            $activeInterventions = InterventionCase::where('assigned_kader_id', $user->id)
+                ->whereNotIn('status', ['RESOLVED', 'CORRECTED', 'NOT_APPLICABLE', 'CANCELLED'])
+                ->count();
+
+            if ($activeInterventions === 0) {
+                $activeInterventions = Intervention::where('kader_id', $user->id)
+                    ->whereNotIn('status', ['DONE', 'RESOLVED'])
+                    ->count();
+            }
+
+            // 2. Dynamic Target Resolution from Active Period & Yearly Target
+            $activePeriod = Period::where('is_active', true)->orderByDesc('year')->orderByDesc('id')->first();
+            $yearlyTargetValue = $activePeriod
+                ? YearlyTarget::where('period_id', $activePeriod->id)->value('target_value')
+                : null;
+
             $trendCategories = [];
             $trendTargetData = [];
             $trendRealData = [];
 
             if ($filter === 'week') {
-                $target = 5;
+                $target = $yearlyTargetValue ? max(1, (int) round($yearlyTargetValue / 260)) : 5;
                 $periodLabel = 'minggu ini';
                 $periodStart = now()->startOfWeek()->startOfDay();
                 $periodEnd = now()->endOfWeek()->endOfDay();
+                $progressBaseTarget = $yearlyTargetValue ? max(5, (int) round($yearlyTargetValue / 52)) : 35;
 
-                $dailyCounts = Survey::query()
-                    ->selectRaw('DATE(submitted_at) as bucket_date, COUNT(*) as total')
+                // Database-agnostic weekly trend aggregation
+                $surveysInWeek = Survey::query()
                     ->where('surveyor_user_id', $user->id)
-                    ->whereIn('status', ['SUBMITTED', 'APPROVED'])
+                    ->whereIn('status', ['SUBMITTED', 'APPROVED', 'COMPLETED'])
                     ->whereBetween('submitted_at', [$periodStart, $periodEnd])
-                    ->groupBy('bucket_date')
-                    ->pluck('total', 'bucket_date');
+                    ->select('id', 'submitted_at')
+                    ->get();
 
-                $completedSurveys = 0;
+                $completedSurveys = $surveysInWeek->count();
+
                 for ($i = 0; $i < 7; $i++) {
-                    $date = $periodStart->copy()->addDays($i);
-                    $key = $date->toDateString();
-                    $count = (int) ($dailyCounts[$key] ?? 0);
-                    $trendCategories[] = $date->isoFormat('ddd');
+                    $day = $periodStart->copy()->addDays($i);
+                    $dayStart = $day->copy()->startOfDay();
+                    $dayEnd = $day->copy()->endOfDay();
+
+                    $count = $surveysInWeek->filter(function ($s) use ($dayStart, $dayEnd) {
+                        $d = Carbon::parse($s->submitted_at);
+                        return $d->betweenIncluded($dayStart, $dayEnd);
+                    })->count();
+
+                    $trendCategories[] = $day->isoFormat('ddd');
                     $trendTargetData[] = $target;
                     $trendRealData[] = $count;
-                    $completedSurveys += $count;
                 }
 
                 $targetCards = [
                     'label' => 'Target Harian',
-                    'value' => '5 keluarga',
-                    'subtitle' => $completedSurveys . ' keluarga selesai minggu ini',
-                    'color' => 'teal'
+                    'value' => "{$target} keluarga",
+                    'subtitle' => "{$completedSurveys} keluarga selesai minggu ini",
+                    'color' => 'teal',
                 ];
                 $progressLabel = 'Target pengisian minggu ini';
-                $progressBaseTarget = 35;
             } else {
-                $target = 30;
+                $target = $yearlyTargetValue ? max(5, (int) round($yearlyTargetValue / 52)) : 30;
                 $periodLabel = 'bulan ini';
                 $periodStart = now()->startOfMonth()->startOfDay();
                 $periodEnd = now()->endOfMonth()->endOfDay();
+                $progressBaseTarget = $yearlyTargetValue ? max(20, (int) round($yearlyTargetValue / 12)) : 120;
 
-                $weeklyCounts = Survey::query()
-                    ->selectRaw('YEARWEEK(submitted_at, 1) as bucket_week, COUNT(*) as total')
+                // Database-agnostic monthly trend aggregation (safe on SQLite and MySQL)
+                $surveysInMonth = Survey::query()
                     ->where('surveyor_user_id', $user->id)
-                    ->whereIn('status', ['SUBMITTED', 'APPROVED'])
+                    ->whereIn('status', ['SUBMITTED', 'APPROVED', 'COMPLETED'])
                     ->whereBetween('submitted_at', [$periodStart, $periodEnd])
-                    ->groupBy('bucket_week')
-                    ->pluck('total', 'bucket_week');
+                    ->select('id', 'submitted_at')
+                    ->get();
 
-                $completedSurveys = 0;
+                $completedSurveys = $surveysInMonth->count();
+
                 $cursor = $periodStart->copy()->startOfWeek();
                 $weekIndex = 1;
                 while ($cursor->lte($periodEnd)) {
-                    $bucketKey = (int) $cursor->format('oW');
-                    $count = (int) ($weeklyCounts[$bucketKey] ?? 0);
+                    $wStart = $cursor->copy()->startOfDay();
+                    $wEnd = $cursor->copy()->endOfWeek()->endOfDay();
+
+                    $weekCount = $surveysInMonth->filter(function ($s) use ($wStart, $wEnd) {
+                        $d = Carbon::parse($s->submitted_at);
+                        return $d->betweenIncluded($wStart, $wEnd);
+                    })->count();
+
                     $trendCategories[] = 'P' . $weekIndex;
                     $trendTargetData[] = $target;
-                    $trendRealData[] = $count;
-                    $completedSurveys += $count;
+                    $trendRealData[] = $weekCount;
+
                     $cursor->addWeek();
                     $weekIndex++;
                 }
 
                 $targetCards = [
                     'label' => 'Target Bulanan',
-                    'value' => '120 keluarga',
-                    'subtitle' => $completedSurveys . ' keluarga selesai bulan ini',
-                    'color' => 'teal'
+                    'value' => "{$progressBaseTarget} keluarga",
+                    'subtitle' => "{$completedSurveys} keluarga selesai bulan ini",
+                    'color' => 'teal',
                 ];
                 $progressLabel = 'Target pengisian bulan ini';
-                $progressBaseTarget = 120;
             }
 
             $progressValue = min(100, round(($completedSurveys / max(1, $progressBaseTarget)) * 100));
             $reminders = [];
-            
+
+            // 3. Reminders from unfinished drafts
             $oldDrafts = Survey::where('surveyor_user_id', $user->id)
                 ->where('status', 'DRAFT')
                 ->orderBy('updated_at', 'asc')
                 ->take(1)
                 ->get();
-                
+
             foreach ($oldDrafts as $draft) {
                 $reminders[] = [
                     'title' => 'Selesaikan draft keluarga',
                     'time' => $draft->updated_at->diffForHumans(),
                     'status' => 'Prioritas',
-                    'description' => 'Ada draft survei yang belum diselesaikan. Pastikan dikirim sebelum akhir minggu.'
+                    'description' => 'Ada draft survei yang belum diselesaikan. Pastikan dikirim sebelum akhir periode.',
                 ];
             }
 
-            $dueInterventions = Intervention::where('kader_id', $user->id)
-                ->whereDate('next_visit_at', '<=', \Carbon\Carbon::today()->addDays(2))
-                ->orderBy('next_visit_at', 'asc')
+            // 4. Reminders from real scheduled / pending Intervention Cases
+            $dueCases = InterventionCase::with(['respondent.household', 'indicator'])
+                ->where('assigned_kader_id', $user->id)
+                ->whereNotIn('status', ['RESOLVED', 'CORRECTED', 'NOT_APPLICABLE', 'CANCELLED'])
+                ->where(function ($q) {
+                    $q->whereNotNull('next_visit_at')
+                      ->orWhereNotNull('scheduled_at');
+                })
+                ->orderByRaw('COALESCE(next_visit_at, scheduled_at) ASC')
                 ->take(2)
                 ->get();
 
-            foreach ($dueInterventions as $intervention) {
-                $isOverdue = \Carbon\Carbon::parse($intervention->next_visit_at)->isPast();
+            foreach ($dueCases as $c) {
+                $visitDate = $c->next_visit_at ?? $c->scheduled_at;
+                $carbonDate = Carbon::parse($visitDate);
+                $isOverdue = $carbonDate->isPast() && !$carbonDate->isToday();
+                $topicName = $c->indicator->name ?? $c->indicator->short_name ?? 'Intervensi Keluarga';
+                $familyName = $c->household->head_of_family_name ?? $c->respondent?->name ?? 'Warga Binaan';
+
                 $reminders[] = [
-                    'title' => 'Kunjungan follow-up',
-                    'time' => \Carbon\Carbon::parse($intervention->next_visit_at)->format('d M H:i'),
-                    'status' => $isOverdue ? 'Prioritas' : 'Atensi',
-                    'description' => 'Follow up edukasi untuk ' . ($intervention->topic ?? 'keluarga prioritas') . '.'
-                ];
-            }
-            
-            if (count($reminders) < 3) {
-                $reminders[] = [
-                    'title' => 'Sinkronisasi sebelum pulang',
-                    'time' => '16:00',
-                    'status' => 'Penting',
-                    'description' => 'Pastikan semua form hari ini terkirim saat koneksi stabil.'
+                    'title' => "Kunjungan {$topicName}",
+                    'time' => $carbonDate->format('d M H:i'),
+                    'status' => $isOverdue ? 'Prioritas' : ($c->status === 'SCHEDULED' ? 'Terjadwal' : 'Atensi'),
+                    'description' => "Follow-up edukasi keluarga {$familyName} (" . ($c->status === 'AWAITING_REASSESSMENT' ? 'Perlu Survei Ulang' : 'Edukasi Terarah') . ').',
                 ];
             }
 
-            $recentSurveys = Survey::with(['respondent.household', 'interventions' => function ($builder) {
-                $builder->latest();
-            }])
-                ->withCount('answers')
-                ->withCount([
-                    'answers as healthy_answers_count' => function ($builder) {
-                        $builder->where('answer_text', 'Y');
-                    },
-                ])
+            // Fallback to legacy interventions if no case reminders found
+            if (empty($reminders)) {
+                $legacyInterventions = Intervention::where('kader_id', $user->id)
+                    ->whereDate('next_visit_at', '<=', Carbon::today()->addDays(2))
+                    ->orderBy('next_visit_at', 'asc')
+                    ->take(2)
+                    ->get();
+
+                foreach ($legacyInterventions as $intervention) {
+                    $isOverdue = Carbon::parse($intervention->next_visit_at)->isPast();
+                    $reminders[] = [
+                        'title' => 'Kunjungan follow-up',
+                        'time' => Carbon::parse($intervention->next_visit_at)->format('d M H:i'),
+                        'status' => $isOverdue ? 'Prioritas' : 'Atensi',
+                        'description' => 'Follow up edukasi untuk ' . ($intervention->topic ?? 'keluarga prioritas') . '.',
+                    ];
+                }
+            }
+
+            // Informational tip if agenda is empty
+            if (count($reminders) < 2) {
+                $reminders[] = [
+                    'title' => 'Cek Wilayah & Penugasan',
+                    'time' => 'Hari Ini',
+                    'status' => 'Info',
+                    'description' => 'Periksa agenda kunjungan keluarga binaan di menu Intervensi atau input survei baru.',
+                ];
+            }
+
+            // 5. Recent Family Surveys linked to Dynamic Scoring Summary & Cases
+            $recentSurveys = Survey::with([
+                'respondent.household',
+                'summary',
+                'interventionCase.indicator',
+                'interventions' => function ($builder) {
+                    $builder->latest();
+                },
+            ])
                 ->where('surveyor_user_id', $user->id)
                 ->orderBy('updated_at', 'desc')
-                ->take(5)
+                ->take(6)
                 ->get();
 
             $familiesRows = [];
             foreach ($recentSurveys as $survey) {
                 $household = $survey->respondent->household ?? null;
-                $progressText = $survey->status === 'DRAFT' ? 'Proses' : '100%';
-                $latestIntervention = $survey->interventions->first();
-                $needsIntervention = $survey->answers_count > 0 && $survey->healthy_answers_count < $survey->answers_count;
-                $statusLabel = match ($survey->status) {
-                    'APPROVED' => 'Terverifikasi',
-                    'REVISION' => 'Revisi',
-                    'REJECTED' => 'Ditolak',
+                $progressText = match ($survey->status) {
                     'DRAFT' => 'Draft',
-                    default => 'Menunggu',
+                    'REVISION' => 'Revisi',
+                    default => '100%',
                 };
 
-                if ($needsIntervention && $latestIntervention) {
-                    $statusLabel = ! empty($latestIntervention->result) && empty($latestIntervention->next_visit_at)
-                        ? 'Intervensi Selesai'
-                        : 'Intervensi Aktif';
-                } elseif ($needsIntervention) {
-                    $statusLabel = 'Perlu Intervensi';
+                $summary = $survey->summary;
+                $interventionCase = $survey->interventionCase;
+                $legacyIntervention = $survey->interventions->first();
+
+                if ($survey->status === 'DRAFT') {
+                    $statusLabel = 'Draft Form';
+                } elseif ($survey->status === 'REVISION') {
+                    $statusLabel = 'Perlu Revisi';
+                } elseif ($survey->status === 'REJECTED') {
+                    $statusLabel = 'Ditolak';
+                } else {
+                    // Survey is SUBMITTED, APPROVED, or COMPLETED
+                    if ($summary && $summary->is_iks_unhealthy) {
+                        if ($interventionCase) {
+                            $statusLabel = match ($interventionCase->status) {
+                                'RESOLVED', 'CORRECTED' => 'Intervensi Selesai',
+                                'SCHEDULED' => 'Intervensi Terjadwal',
+                                'AWAITING_REASSESSMENT' => 'Perlu Survei Ulang',
+                                default => 'Intervensi Aktif',
+                            };
+                        } elseif ($legacyIntervention) {
+                            $statusLabel = !empty($legacyIntervention->result) && empty($legacyIntervention->next_visit_at)
+                                ? 'Intervensi Selesai'
+                                : 'Intervensi Aktif';
+                        } else {
+                            $statusLabel = 'Perlu Intervensi';
+                        }
+                    } elseif ($summary && $summary->is_iks_healthy) {
+                        $statusLabel = 'Keluarga Sehat';
+                    } else {
+                        $statusLabel = 'Terverifikasi';
+                    }
                 }
-                
+
                 $familiesRows[] = [
-                    'keluarga' => $household->head_of_family_name ?? 'Tidak Diketahui',
-                    'alamat' => $household ? 'RT ' . str_pad($household->rt, 2, '0', STR_PAD_LEFT) . ' / RW ' . str_pad($household->rw, 2, '0', STR_PAD_LEFT) : '-',
+                    'keluarga' => $household->head_of_family_name ?? $survey->respondent?->name ?? 'Tidak Diketahui',
+                    'alamat' => $household ? 'RT ' . str_pad($household->rt ?? 0, 2, '0', STR_PAD_LEFT) . ' / RW ' . str_pad($household->rw ?? 0, 2, '0', STR_PAD_LEFT) : '-',
                     'progress' => $progressText,
                     'status' => $statusLabel,
                 ];
+            }
+
+            // 6. Cumulative Health Status (PHBS / PHS) & Breakdown per RT
+            $healthSurveys = DB::table('trx_surveys as s')
+                ->leftJoin('summary_surveys as ss', 'ss.survey_id', '=', 's.id')
+                ->leftJoin('mstr_respondents as r', 'r.id', '=', 's.respondent_id')
+                ->leftJoin('mstr_households as h', function ($join) {
+                    $join->on('h.id', '=', 'ss.household_id')
+                         ->orOn('h.id', '=', 'r.household_id');
+                })
+                ->where('s.surveyor_user_id', $user->id)
+                ->whereIn('s.status', ['SUBMITTED', 'APPROVED', 'COMPLETED'])
+                ->select([
+                    's.id as survey_id',
+                    'h.rt as raw_rt',
+                    DB::raw("CASE WHEN ss.is_healthy = 1 OR ss.is_phs_healthy = 1 OR ss.is_iks_healthy = 1 THEN 1 ELSE 0 END as is_sehat"),
+                ])
+                ->get();
+
+            $totalSurveys = $healthSurveys->count();
+            $sehatCount = $healthSurveys->where('is_sehat', 1)->count();
+            $tidakSehatCount = $totalSurveys - $sehatCount;
+            $healthyPercentage = $totalSurveys > 0 ? round(($sehatCount / $totalSurveys) * 100, 1) : 0;
+            $unhealthyPercentage = $totalSurveys > 0 ? round(($tidakSehatCount / $totalSurveys) * 100, 1) : 0;
+
+            // Group and aggregate per RT
+            $rtMap = [];
+            foreach ($healthSurveys as $hs) {
+                $rawRt = trim((string)($hs->raw_rt ?? ''));
+                if ($rawRt === '') {
+                    $rtKey = 'RT Belum Terdata';
+                    $rtOrder = 99999;
+                } else {
+                    $numericRt = preg_replace('/\D/', '', $rawRt);
+                    if ($numericRt !== '') {
+                        $num = (int)$numericRt;
+                        $rtKey = 'RT ' . str_pad($num, 2, '0', STR_PAD_LEFT);
+                        $rtOrder = $num;
+                    } else {
+                        $rtKey = strtoupper($rawRt);
+                        $rtOrder = 99990;
+                    }
+                }
+
+                if (!isset($rtMap[$rtKey])) {
+                    $rtMap[$rtKey] = [
+                        'key' => $rtKey,
+                        'order' => $rtOrder,
+                        'sehat' => 0,
+                        'tidak_sehat' => 0,
+                        'total' => 0,
+                    ];
+                }
+
+                $rtMap[$rtKey]['total']++;
+                if ((int)$hs->is_sehat === 1) {
+                    $rtMap[$rtKey]['sehat']++;
+                } else {
+                    $rtMap[$rtKey]['tidak_sehat']++;
+                }
+            }
+
+            uasort($rtMap, function ($a, $b) {
+                if ($a['order'] === $b['order']) {
+                    return strnatcasecmp($a['key'], $b['key']);
+                }
+                return $a['order'] <=> $b['order'];
+            });
+
+            $rtCategories = [];
+            $rtSehatData = [];
+            $rtTidakSehatData = [];
+
+            foreach ($rtMap as $item) {
+                $rtCategories[] = $item['key'];
+                $rtSehatData[] = $item['sehat'];
+                $rtTidakSehatData[] = $item['tidak_sehat'];
             }
 
             return [
@@ -195,18 +359,33 @@ class DashboardController extends Controller
                 'progress' => [
                     'label' => $progressLabel,
                     'value' => $progressValue,
-                    'note' => "{$completedSurveys} dari target {$progressBaseTarget} selesai"
+                    'note' => "{$completedSurveys} dari target {$progressBaseTarget} selesai",
+                ],
+                'healthKpi' => [
+                    'totalSurveys' => $totalSurveys,
+                    'healthyCount' => $sehatCount,
+                    'unhealthyCount' => $tidakSehatCount,
+                    'healthyPercentage' => $healthyPercentage,
+                    'unhealthyPercentage' => $unhealthyPercentage,
+                ],
+                'rtChart' => [
+                    'title' => 'Status Perilaku Hidup Sehat per RT',
+                    'categories' => $rtCategories,
+                    'series' => [
+                        ['name' => 'Sehat', 'data' => $rtSehatData],
+                        ['name' => 'Tidak Sehat', 'data' => $rtTidakSehatData],
+                    ],
                 ],
                 'heroStats' => [
                     ['label' => 'Input selesai', 'value' => "{$completedSurveys} keluarga"],
                     ['label' => 'Draft aktif', 'value' => "{$draftSurveys} form"],
-                    ['label' => 'Reminder aktif', 'value' => count($reminders) . " agenda"],
+                    ['label' => 'Kasus aktif', 'value' => "{$activeInterventions} kasus"],
                 ],
                 'cards' => [
                     $targetCards,
                     ['label' => 'Progress ' . $periodLabel, 'value' => "{$progressValue}%", 'subtitle' => 'Realisasi capaian pengisian', 'color' => 'blue'],
-                    ['label' => 'Draft Belum Final', 'value' => (string)$draftSurveys, 'subtitle' => 'Perlu diselesaikan segera', 'color' => 'amber'],
-                    ['label' => 'Follow-up Aktif', 'value' => (string)$activeInterventions, 'subtitle' => 'Keluarga prioritas', 'color' => 'rose'],
+                    ['label' => 'Draft Belum Final', 'value' => (string) $draftSurveys, 'subtitle' => 'Perlu diselesaikan segera', 'color' => 'amber'],
+                    ['label' => 'Follow-up Aktif', 'value' => (string) $activeInterventions, 'subtitle' => 'Kasus prioritas intervensi', 'color' => 'rose'],
                 ],
                 'reminders' => $reminders,
                 'trend' => [
@@ -225,7 +404,7 @@ class DashboardController extends Controller
                 'families' => [
                     'title' => 'Keluarga Dalam Proses',
                     'rows' => count($familiesRows) > 0 ? $familiesRows : [
-                        ['keluarga' => '-', 'alamat' => '-', 'progress' => '-', 'status' => '-']
+                        ['keluarga' => '-', 'alamat' => '-', 'progress' => '-', 'status' => '-'],
                     ],
                 ],
             ];
@@ -236,7 +415,7 @@ class DashboardController extends Controller
                 ['value' => 'week', 'label' => 'Minggu Ini'],
                 ['value' => 'month', 'label' => 'Bulan Ini'],
             ],
-            'data' => $data
+            'data' => $data,
         ]);
     }
 
@@ -308,20 +487,41 @@ class DashboardController extends Controller
                 ->whereIn('ss.status', ['SUBMITTED', 'APPROVED', 'REVISION'])
                 ->count();
 
-            $totalWaitingVerif = (clone $summaryBaseQuery)
-                ->where('ss.status', 'SUBMITTED')
-                ->count();
+            $totalWaitingVerif = 0;
                 
             $totalValidSurveys = (clone $summaryBaseQuery)
-                ->where('ss.status', 'APPROVED')
+                ->whereIn('ss.status', ['APPROVED', 'SUBMITTED'])
                 ->count();
                 
             $sehatCount = (clone $summaryBaseQuery)
-                ->where('ss.status', 'APPROVED')
+                ->whereIn('ss.status', ['APPROVED', 'SUBMITTED'])
                 ->where('ss.is_iks_healthy', 1)
                 ->count();
                 
             $puskesmasRep = $totalValidSurveys > 0 ? round(($sehatCount / max(1, $totalValidSurveys)) * 100) : 0;
+
+            // Health KPI aggregated for all kaders under this puskesmas
+            $healthSurveysQuery = DB::table('summary_surveys as ss')
+                ->where(function ($q) use ($puskesmasId, $kaderIds, $hasKaders) {
+                    $q->where('ss.puskesmas_id', $puskesmasId);
+                    if ($hasKaders) {
+                        $q->orWhereIn('ss.surveyor_user_id', $kaderIds);
+                    }
+                })
+                ->whereBetween('ss.submitted_at', [$periodStart, $periodEnd])
+                ->whereIn('ss.status', ['APPROVED', 'SUBMITTED', 'COMPLETED']);
+
+            $totalHealthSurveys = (clone $healthSurveysQuery)->count();
+            $healthSehatCount = (clone $healthSurveysQuery)
+                ->where(function ($q) {
+                    $q->where('ss.is_healthy', 1)
+                      ->orWhere('ss.is_phs_healthy', 1)
+                      ->orWhere('ss.is_iks_healthy', 1);
+                })
+                ->count();
+            $healthTidakSehatCount = $totalHealthSurveys - $healthSehatCount;
+            $healthPct = $totalHealthSurveys > 0 ? round(($healthSehatCount / $totalHealthSurveys) * 100, 1) : 0;
+            $unhealthPct = $totalHealthSurveys > 0 ? round(($healthTidakSehatCount / $totalHealthSurveys) * 100, 1) : 0;
 
             $totalInterventions = Intervention::whereHas('survey', function($q) use ($kaderIds, $periodStart, $periodEnd, $hasKaders) {
                 if ($hasKaders) {
@@ -406,11 +606,7 @@ class DashboardController extends Controller
                     ->whereMonth('ss.submitted_at', $month->month)
                     ->count();
 
-                $terverifikasi = (clone $summaryBaseQuery)
-                    ->where('ss.status', 'APPROVED')
-                    ->whereYear('ss.updated_at', $month->year)
-                    ->whereMonth('ss.updated_at', $month->month)
-                    ->count();
+                $terverifikasi = $masuk;
 
                 $trendMasuk[] = $masuk;
                 $trendTerverifikasi[] = $terverifikasi;
@@ -428,10 +624,10 @@ class DashboardController extends Controller
                         ->whereBetween('ss.submitted_at', [$periodStart, $periodEnd])
                         ->selectRaw("
                             COUNT(CASE WHEN ss.status IN ('SUBMITTED', 'APPROVED', 'REVISION') THEN 1 END) as total_surveys,
-                            COUNT(CASE WHEN ss.status = 'APPROVED' THEN 1 END) as approved_surveys,
-                            AVG(CASE WHEN ss.status = 'APPROVED' THEN ss.iks_score END) as avg_iks,
-                            SUM(CASE WHEN ss.status = 'APPROVED' AND ss.is_iks_healthy = 1 THEN 1 ELSE 0 END) as healthy_surveys,
-                            SUM(CASE WHEN ss.status = 'APPROVED' AND ss.is_iks_unhealthy = 1 THEN 1 ELSE 0 END) as unhealthy_surveys
+                            COUNT(CASE WHEN ss.status IN ('APPROVED', 'SUBMITTED') THEN 1 END) as approved_surveys,
+                            AVG(CASE WHEN ss.status IN ('APPROVED', 'SUBMITTED') THEN ss.iks_score END) as avg_iks,
+                            SUM(CASE WHEN ss.status IN ('APPROVED', 'SUBMITTED') AND ss.is_iks_healthy = 1 THEN 1 ELSE 0 END) as healthy_surveys,
+                            SUM(CASE WHEN ss.status IN ('APPROVED', 'SUBMITTED') AND ss.is_iks_unhealthy = 1 THEN 1 ELSE 0 END) as unhealthy_surveys
                         ")
                         ->first();
 
@@ -490,6 +686,13 @@ class DashboardController extends Controller
             return [
                 'targetValue' => $targetValue,
                 'summary' => 'Dashboard puskesmas memuat capaian para kader, status verifikasi, dan kualitas hasil wilayah kerja sesuai periode yang dipilih.',
+                'healthKpi' => [
+                    'totalSurveys' => $totalHealthSurveys,
+                    'healthyCount' => $healthSehatCount,
+                    'unhealthyCount' => $healthTidakSehatCount,
+                    'healthyPercentage' => $healthPct,
+                    'unhealthyPercentage' => $unhealthPct,
+                ],
                 'cards' => [
                     ['label' => 'Kader Aktif', 'value' => "{$activeKadersCount}/{$totalTargetKaders}", 'subtitle' => 'Berdasarkan data pengguna sistem', 'color' => 'blue'],
                     ['label' => 'Survei Masuk', 'value' => number_format($totalSurveys, 0, ',', '.'), 'subtitle' => 'Periode '.strtolower($selectedPeriod?->name ?? 'aktif'), 'color' => 'teal'],
@@ -602,7 +805,7 @@ class DashboardController extends Controller
 
                 $totalSurveysCount++;
 
-                if ($summary->status === 'APPROVED') {
+                if (in_array($summary->status, ['APPROVED', 'SUBMITTED'], true)) {
                     $totalValidSurveys++;
                     $sehatCount += (int) $summary->is_iks_healthy;
                     $tidakSehatCount += (int) $summary->is_iks_unhealthy;
@@ -825,10 +1028,33 @@ class DashboardController extends Controller
             $periodEnd = Carbon::create($fallbackYear, 12, 31)->endOfDay();
         }
 
-        $totalInterventions = Intervention::whereHas('survey', function ($query) use ($periodStart, $periodEnd) {
-            $query->whereBetween(DB::raw('COALESCE(submitted_at, created_at)'), [$periodStart, $periodEnd]);
-        })->count();
-        $totalKaders = User::whereHas('role', function($q) { $q->where('code', 'kader'); })->count();
+        $user = Auth::user();
+        $isPuskesmas = $user && $user->role && $user->role->code === 'puskesmas';
+        $puskesmasId = $isPuskesmas ? $user->puskesmas_id : null;
+
+        if ($isPuskesmas && $puskesmasId) {
+            $kaderQuery = User::where('puskesmas_id', $puskesmasId)
+                ->whereHas('role', function($q) { $q->where('code', 'kader'); });
+            $kaderIds = (clone $kaderQuery)->pluck('id');
+            $hasKaders = $kaderIds->isNotEmpty();
+            $totalKaders = (clone $kaderQuery)->count();
+
+            $totalInterventions = Intervention::whereHas('survey', function ($query) use ($periodStart, $periodEnd, $kaderIds, $hasKaders) {
+                if ($hasKaders) {
+                    $query->whereIn('surveyor_user_id', $kaderIds);
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+                $query->whereBetween(DB::raw('COALESCE(submitted_at, created_at)'), [$periodStart, $periodEnd]);
+            })->count();
+        } else {
+            $totalInterventions = Intervention::whereHas('survey', function ($query) use ($periodStart, $periodEnd) {
+                $query->whereBetween(DB::raw('COALESCE(submitted_at, created_at)'), [$periodStart, $periodEnd]);
+            })->count();
+            $totalKaders = User::whereHas('role', function($q) { $q->where('code', 'kader'); })->count();
+            $kaderIds = collect();
+            $hasKaders = false;
+        }
 
         $faskesList = Faskes::where('is_active', true)->get()->keyBy('id');
         
@@ -850,19 +1076,31 @@ class DashboardController extends Controller
             ];
         }
 
-        $summaryRows = DB::table('summary_surveys as ss')
+        $summaryQuery = DB::table('summary_surveys as ss')
             ->leftJoin('mstr_faskes_villages as mfv', 'mfv.village_id', '=', 'ss.village_id')
             ->whereBetween('ss.submitted_at', [$periodStart, $periodEnd])
-            ->whereIn('ss.status', ['SUBMITTED', 'APPROVED', 'REVISION'])
-            ->select([
-                'ss.status',
-                'ss.iks_score',
-                'ss.is_iks_healthy',
-                'ss.is_iks_unhealthy',
-                'ss.submitted_at',
-                DB::raw('COALESCE(ss.puskesmas_id, mfv.faskes_id) as mapped_puskesmas_id'),
-            ])
-            ->get();
+            ->whereIn('ss.status', ['SUBMITTED', 'APPROVED', 'REVISION']);
+
+        if ($isPuskesmas && $puskesmasId) {
+            $summaryQuery->where(function ($q) use ($puskesmasId, $kaderIds, $hasKaders) {
+                $q->where('ss.puskesmas_id', $puskesmasId)
+                  ->orWhere('mfv.faskes_id', $puskesmasId);
+                if ($hasKaders) {
+                    $q->orWhereIn('ss.surveyor_user_id', $kaderIds);
+                }
+            });
+        }
+
+        $summaryRows = $summaryQuery->select([
+            'ss.status',
+            'ss.iks_score',
+            'ss.is_iks_healthy',
+            'ss.is_iks_unhealthy',
+            'ss.is_healthy',
+            'ss.is_phs_healthy',
+            'ss.submitted_at',
+            DB::raw('COALESCE(ss.puskesmas_id, mfv.faskes_id) as mapped_puskesmas_id'),
+        ])->get();
 
         $totalSurveys = 0;
         $validStatusCount = 0;
@@ -879,10 +1117,14 @@ class DashboardController extends Controller
 
             $totalSurveys++;
 
-            if ($summary->status === 'APPROVED') {
+            if (in_array($summary->status, ['APPROVED', 'SUBMITTED', 'COMPLETED'], true)) {
                 $validStatusCount++;
-                $sehatCount += (int) $summary->is_iks_healthy;
-                $tidakSehatCount += (int) $summary->is_iks_unhealthy;
+                $isSehat = ((int)($summary->is_healthy ?? 0) === 1 || (int)($summary->is_phs_healthy ?? 0) === 1 || (int)($summary->is_iks_healthy ?? 0) === 1);
+                if ($isSehat) {
+                    $sehatCount++;
+                } else {
+                    $tidakSehatCount++;
+                }
 
                 if ($faskesId !== '' && isset($faskesStats[$faskesId])) {
                     $faskesStats[$faskesId]['valid_count']++;
@@ -894,6 +1136,17 @@ class DashboardController extends Controller
                 $submittedStatusCount++;
             }
         }
+
+        $healthyPercentage = $validStatusCount > 0 ? round(($sehatCount / $validStatusCount) * 100, 1) : 0;
+        $unhealthyPercentage = $validStatusCount > 0 ? round(($tidakSehatCount / $validStatusCount) * 100, 1) : 0;
+
+        $healthKpi = [
+            'totalSurveys' => $validStatusCount,
+            'healthyCount' => $sehatCount,
+            'unhealthyCount' => $tidakSehatCount,
+            'healthyPercentage' => $healthyPercentage,
+            'unhealthyPercentage' => $unhealthyPercentage,
+        ];
 
         $totalDrafts = $submittedStatusCount;
         $onTrackCount = 0;
@@ -994,11 +1247,14 @@ class DashboardController extends Controller
             'selectedFilter' => $selectedPeriod ? (string) $selectedPeriod->id : ($filters[0]['value'] ?? ''),
             'data' => [
                 'targetValue' => $targetValue,
-                'summary' => 'Dashboard admin memberikan gambaran komprehensif performa lintas level berdasarkan summary survei dan periode yang dipilih.',
+                'summary' => $isPuskesmas
+                    ? 'Monitoring terintegrasi capaian survei, kontrol mutu validasi, dan prioritas wilayah puskesmas.'
+                    : 'Dashboard admin memberikan gambaran komprehensif performa lintas level berdasarkan summary survei dan periode yang dipilih.',
+                'healthKpi' => $healthKpi,
                 'cards' => [
                     ['label' => 'Survei Masuk', 'value' => number_format($totalSurveys, 0, ',', '.'), 'subtitle' => 'Periode '.strtolower($selectedPeriod?->name ?? 'aktif'), 'color' => 'blue'],
                     ['label' => 'IKS Wilayah', 'value' => number_format($avgIks, 3), 'subtitle' => 'Rata-rata IKS Wilayah', 'color' => 'teal'],
-                    ['label' => 'Kader Aktif', 'value' => number_format($totalKaders, 0, ',', '.'), 'subtitle' => 'Total kader dalam sistem', 'color' => 'purple'],
+                    ['label' => 'Kader Aktif', 'value' => number_format($totalKaders, 0, ',', '.'), 'subtitle' => $isPuskesmas ? 'Kader wilayah puskesmas ini' : 'Total kader dalam sistem', 'color' => 'purple'],
                     ['label' => 'Backlog Validasi', 'value' => number_format($totalDrafts, 0, ',', '.'), 'subtitle' => 'Status SUBMITTED pada periode terpilih', 'color' => 'amber'],
                     ['label' => 'Intervensi Aktif', 'value' => number_format($totalInterventions, 0, ',', '.'), 'subtitle' => 'Tindak lanjut tercatat', 'color' => 'rose'],
                     ['label' => 'Puskesmas On Track', 'value' => "{$onTrackCount}/" . count($faskesList), 'subtitle' => 'IKS >= 0.8', 'color' => 'emerald'],

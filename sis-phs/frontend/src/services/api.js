@@ -1,7 +1,7 @@
 import { clearAuthSession, getBearerToken, getCurrentRole } from './auth'
 
 const rawBase = import.meta.env.VITE_API_BASE_URL
-export const API_BASE_URL = rawBase && rawBase.trim() ? rawBase.trim() : 'http://localhost:9002/api'
+export const API_BASE_URL = rawBase && rawBase.trim() ? rawBase.trim() : (import.meta.env.DEV ? 'http://localhost:9002/api' : '/api')
 
 export class ApiError extends Error {
   constructor(message, { status, details } = {}) {

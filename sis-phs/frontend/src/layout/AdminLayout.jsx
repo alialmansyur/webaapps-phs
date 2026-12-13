@@ -30,17 +30,21 @@ export function AdminLayout({ title, children }) {
   }
 
   return (
-    <div className="admin-ui-root flex h-[100dvh] bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white overflow-hidden relative">
+    <div className="admin-ui-root flex h-[100dvh] bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-100 overflow-hidden relative">
       <Sidebar
         collapsed={isMobile ? false : collapsed}
         isMobile={isMobile}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
       />
-      {isMobile && mobileSidebarOpen ? <div className="fixed inset-0 z-40 bg-slate-950/60" onClick={() => setMobileSidebarOpen(false)} /> : null}
+      {isMobile && mobileSidebarOpen ? <div className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs" onClick={() => setMobileSidebarOpen(false)} /> : null}
       <div className="flex-1 flex flex-col overflow-hidden">
         <Topbar title={title} onToggleSidebar={handleToggleSidebar} />
-        <main className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-900 custom-scroll p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 overflow-y-auto bg-[#F8FAFC] dark:bg-slate-950 custom-scroll p-6 sm:p-8 lg:p-10 transition-colors">
+          <div className="max-w-7xl mx-auto w-full">
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   )

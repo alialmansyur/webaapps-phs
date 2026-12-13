@@ -33,7 +33,7 @@ export default function SurveyValidation() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState(null)
   const [decisionState, setDecisionState] = useState(null)
   
@@ -140,10 +140,10 @@ export default function SurveyValidation() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-6 rounded-[2rem] border border-slate-100 dark:border-slate-800 shadow-sm">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-2">
-            <div className="p-3 bg-teal-100 dark:bg-teal-500/15 text-teal-600 dark:text-teal-400 rounded-2xl">
+            <div className="master-primary-icon p-3">
               <FileSearch2 size={22} />
             </div>
             <div>
@@ -162,11 +162,11 @@ export default function SurveyValidation() {
             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-teal-500 text-white text-sm font-semibold hover:bg-teal-600 transition-colors"
+            className="master-primary-btn px-4 py-3 text-sm font-semibold"
           >
             <Download size={16} />
             Export Review
@@ -198,7 +198,7 @@ export default function SurveyValidation() {
           <select
             value={filters.status}
             onChange={(event) => handleFilterChange('status', event.target.value)}
-            className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:text-white"
+            className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:text-white"
           >
             <option value="">Semua Status</option>
             {options.statuses.map((statusOption) => (
@@ -219,7 +219,7 @@ export default function SurveyValidation() {
             <select
               value={filters.districtId}
               onChange={(event) => handleFilterChange('districtId', event.target.value)}
-              className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+              className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#115e59]/50"
             >
               <option value="">Semua Kecamatan</option>
               {options.districts.map((district) => (
@@ -233,7 +233,7 @@ export default function SurveyValidation() {
             <select
               value={filters.villageId}
               onChange={(event) => handleFilterChange('villageId', event.target.value)}
-              className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+              className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#115e59]/50"
             >
               <option value="">Semua Desa</option>
               {villageOptions.map((village) => (
@@ -247,7 +247,7 @@ export default function SurveyValidation() {
             <select
               value={filters.status}
               onChange={(event) => handleFilterChange('status', event.target.value)}
-              className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+              className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#115e59]/50"
             >
               <option value="">Semua Status</option>
               {options.statuses.map((statusOption) => (
@@ -259,7 +259,7 @@ export default function SurveyValidation() {
 
         <div className="p-6">
           <DataTable
-            headers={['Tanggal Masuk', 'Survei', 'Wilayah', 'Responden', 'IKS 1 (%)', 'IKS 2 (Status)', 'Status', 'Aksi']}
+            headers={['Tanggal Masuk', 'Survei', 'Wilayah', 'Responden', 'PHS 1 (%)', 'PHS 2 (Status)', 'Status', 'Aksi']}
             pagination={meta}
             onPageChange={setPage}
             emptyState="Tidak ada data validasi yang cocok dengan filter saat ini."
@@ -285,14 +285,14 @@ export default function SurveyValidation() {
                   </td>
                   <td className="px-6 py-4">
                     <span className={`inline-flex items-center rounded-xl px-3 py-1.5 text-sm font-bold ${
-                      record.iksScore1 < 50 ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300'
+                      record.iksScore1 < 50 ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-teal-50 text-[#115e59] dark:bg-teal-500/10 dark:text-teal-300'
                     }`}>
                       {record.iksScore1}%
                     </span>
                   </td>
                   <td className="px-6 py-4">
                     <span className={`inline-flex items-center rounded-xl px-3 py-1.5 text-sm font-bold ${
-                      record.iksScore2 === 'TIDAK SEHAT' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300'
+                      record.iksScore2 === 'TIDAK SEHAT' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-teal-50 text-[#115e59] dark:bg-teal-500/10 dark:text-teal-300'
                     }`}>
                       {record.iksScore2}
                     </span>
@@ -359,11 +359,11 @@ export default function SurveyValidation() {
             <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-5 bg-slate-50 dark:bg-slate-900/40">
               <div className="flex flex-col gap-3 mb-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-slate-800 dark:text-white">IKS 1 (Persentase)</h4>
+                  <h4 className="font-bold text-slate-800 dark:text-white">PHS 1 (Persentase)</h4>
                   <span className="text-sm font-bold text-slate-800 dark:text-white">{selectedRecord.iksScore1}%</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-slate-800 dark:text-white">IKS 2 (Status)</h4>
+                  <h4 className="font-bold text-slate-800 dark:text-white">PHS 2 (Status)</h4>
                   <span className="text-sm font-bold text-slate-800 dark:text-white">{selectedRecord.iksScore2}</span>
                 </div>
               </div>
@@ -397,7 +397,7 @@ export default function SurveyValidation() {
                         <td className="px-5 py-3">
                           <span className={`inline-flex items-center justify-center min-w-[2rem] px-2 py-1 rounded-lg text-xs font-bold ${
                             ans.answer_text === 'Y' 
-                              ? 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300' 
+                              ? 'bg-teal-50 text-[#115e59] dark:bg-teal-500/10 dark:text-teal-300' 
                               : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
                           }`}>
                             {ans.answer_text}
@@ -469,7 +469,7 @@ export default function SurveyValidation() {
                 value={decisionNotes}
                 onChange={(e) => setDecisionNotes(e.target.value)}
                 placeholder="Tambahkan catatan mengapa disetujui atau apa yang perlu direvisi..."
-                className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50 min-h-[100px]"
+                className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 min-h-[100px]"
               />
             </div>
           </div>

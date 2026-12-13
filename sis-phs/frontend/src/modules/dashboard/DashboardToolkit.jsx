@@ -2,7 +2,7 @@ import ReactApexChart from 'react-apexcharts'
 
 export function statusClass(tone) {
   const map = {
-    success: 'text-teal-600 bg-teal-50 dark:bg-teal-500/10 dark:text-teal-300',
+    success: 'text-[#115e59] bg-teal-50 dark:bg-teal-500/10 dark:text-teal-300',
     info: 'text-sky-600 bg-sky-50 dark:bg-sky-500/10 dark:text-sky-300',
     warning: 'text-amber-600 bg-amber-50 dark:bg-amber-500/10 dark:text-amber-300',
     danger: 'text-rose-600 bg-rose-50 dark:bg-rose-500/10 dark:text-rose-300',
@@ -22,7 +22,7 @@ export function DashboardHeader({ title, description, filters, value, onChange, 
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-teal-500 dark:bg-slate-900 dark:text-slate-300"
+        className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-[#115e59] dark:bg-slate-900 dark:text-slate-300 cursor-pointer"
       >
         {filters.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
@@ -35,7 +35,7 @@ export function DashboardHeader({ title, description, filters, value, onChange, 
 export function MetricCard({ label, value, subtitle, color = 'blue', targetValue, currentValue, targetLabel }) {
   const colors = {
     blue: 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300',
-    teal: 'bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-300',
+    teal: 'bg-teal-50 text-[#115e59] dark:bg-[#115e59]/20 dark:text-teal-300',
     amber: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300',
     rose: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300',
     purple: 'bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-300',
@@ -44,7 +44,7 @@ export function MetricCard({ label, value, subtitle, color = 'blue', targetValue
 
   const bgColors = {
     blue: 'bg-blue-500',
-    teal: 'bg-teal-500',
+    teal: 'bg-[#115e59]',
     amber: 'bg-amber-500',
     rose: 'bg-rose-500',
     purple: 'bg-violet-500',
@@ -102,22 +102,22 @@ export function ProgressLine({ value }) {
   return (
     <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
       <div
-        className="h-2 rounded-full bg-gradient-to-r from-teal-500 to-sky-500"
+        className="h-2 rounded-full bg-gradient-to-r from-[#115e59] to-sky-500"
         style={{ width: `${Math.max(0, Math.min(value, 100))}%` }}
       />
     </div>
   )
 }
 
-export function DashboardBarChart({ categories, series }) {
+export function DashboardBarChart({ categories, series, colors = ['#115e59', '#0ea5e9'], stacked = false }) {
   const options = {
-    chart: { type: 'bar', toolbar: { show: false }, fontFamily: 'inherit' },
-    colors: ['#14b8a6', '#0ea5e9'],
-    plotOptions: { bar: { borderRadius: 6, columnWidth: '42%' } },
+    chart: { type: 'bar', toolbar: { show: false }, fontFamily: 'inherit', stacked },
+    colors,
+    plotOptions: { bar: { borderRadius: 6, columnWidth: '45%' } },
     dataLabels: { enabled: false },
     stroke: { show: false },
     xaxis: {
-      categories,
+      categories: categories || [],
       axisBorder: { show: false },
       axisTicks: { show: false },
       labels: { style: { colors: '#64748b' } },
@@ -127,7 +127,7 @@ export function DashboardBarChart({ categories, series }) {
     grid: { borderColor: '#e2e8f0', strokeDashArray: 4 },
   }
 
-  return <ReactApexChart options={options} series={series} type="bar" height="100%" />
+  return <ReactApexChart options={options} series={series || []} type="bar" height="100%" />
 }
 
 export function DashboardDonutChart({ labels, series }) {

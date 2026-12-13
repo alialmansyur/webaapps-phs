@@ -8,7 +8,7 @@ import { Modal } from '../../components/ui/Modal'
 import { AdminDataPageSkeleton } from '../../components/ui/AdminDataPageSkeleton'
 import { TableActionButton } from '../../components/ui/TableActionButton'
 import { useAdminPageSkeleton } from '../../hooks/useAdminPageSkeleton'
-import { exportRowsToExcel } from '../../utils/exportExcel'
+import { exportPHSReportToExcel } from '../../utils/exportExcelComplex'
 import {
   fetchPHSKabupatenOptions,
   fetchPHSKabupatenRecords,
@@ -19,6 +19,7 @@ import {
   SelectField,
   DateField,
 } from './reportComponents'
+import { ExportOfficialPhsButton } from './ExportOfficialPhsButton'
 
 const defaultFilters = {
   year: new Date().getFullYear().toString(),
@@ -39,13 +40,16 @@ export default function ReportPHSKabupaten() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState(null)
 
   const [options, setOptions] = useState({ years: [], districts: [], puskesmas: [], villages: [] })
   const [data, setData] = useState([])
   const [meta, setMeta] = useState(null)
-  const [stats, setStats] = useState({ districts: 0, puskesmas: 0, villages: 0, avgHealthy: 0, avgUnhealthy: 0 })
+  const [stats, setStats] = useState({ districts: 0, puskesmas: 0, villages: 0, artTotal: 0, avgHealthy: 0, avgUnhealthy: 0 })
+  const [districtTotalRow, setDistrictTotalRow] = useState(null)
+  const [indicators, setIndicators] = useState([])
+  const [ageBrackets, setAgeBrackets] = useState([])
   const [appliedFilters, setAppliedFilters] = useState(defaultFilters)
   const appliedFiltersJson = JSON.stringify(appliedFilters)
 
@@ -66,11 +70,57 @@ export default function ReportPHSKabupaten() {
       fetchPHSKabupatenRecords({ page, perPage: 10, search, ...activeFilters }),
       fetchPHSKabupatenStats({ search, ...activeFilters })
     ]).then(([recordsRes, statsRes]) => {
-      setData(recordsRes.data)
-      setMeta(recordsRes.meta)
-      setStats(statsRes)
+      setData(recordsRes?.data || [])
+      setMeta(recordsRes?.meta || null)
+      if (recordsRes?.indicators) {
+        setIndicators(recordsRes.indicators)
+      }
+      if (recordsRes?.ageBrackets) {
+        setAgeBrackets(recordsRes.ageBrackets)
+      }
+      if (recordsRes?.districtTotalRow) {
+        setDistrictTotalRow(recordsRes.districtTotalRow)
+      }
+      setStats({
+        districts: statsRes?.totalDistricts || statsRes?.districts || 0,
+        puskesmas: statsRes?.totalPuskesmas || statsRes?.puskesmas || 0,
+        villages: statsRes?.totalVillages || statsRes?.villages || 0,
+        artTotal: statsRes?.artTotal || 0,
+        avgHealthy: statsRes?.avgHealthyPct !== undefined ? statsRes.avgHealthyPct : (statsRes?.avgHealthy || 0),
+        avgUnhealthy: statsRes?.avgHealthyPct !== undefined ? Math.max(0, 100 - statsRes.avgHealthyPct) : 0,
+      })
     }).catch(console.error).finally(() => setIsLoading(false))
   }, [page, search, appliedFiltersJson, options.years])
+
+  const dynamicAgeBrackets = useMemo(() => {
+    return ageBrackets.length > 0 ? ageBrackets : [
+      { age: 10, key: 'art_age_10', label: 'Jumlah Individu/ anggota rumah tangga umur ≥ 10 tahun yang disurvei', short_label: 'ART ≥ 10 th' },
+      { age: 15, key: 'art_age_15', label: 'Jumlah Individu/ anggota rumah tangga umur ≥ 15 tahun yang disurvei', short_label: 'ART ≥ 15 th' },
+    ]
+  }, [ageBrackets])
+
+  const dynamicIndicators = useMemo(() => {
+    return indicators.length > 0 ? indicators : [
+      { id: 5, code: 'IND_BUAH_SAYUR', short_name: 'Buah/Sayur', min_age: 10, header_label: 'Jumlah Individu/Anggota Rumah Tangga (ART) umur ≥ 10 tahun yang konsumsi buah dan/atau sayur' },
+      { id: 3, code: 'IND_AKTIVITAS_FISIK', short_name: 'Aktivitas Fisik', min_age: 10, header_label: 'Jumlah Individu/Anggota Rumah Tangga (ART) umur ≥ 10 tahun yang melakukan aktivitas fisik' },
+      { id: 4, code: 'IND_CUCI_TANGAN', short_name: 'Cuci Tangan', min_age: 10, header_label: 'Jumlah Individu/Anggota Rumah Tangga (ART) umur ≥ 10 tahun yang mencuci tangan dengan benar' },
+      { id: 6, code: 'IND_MEROKOK', short_name: 'Tidak Merokok', min_age: 10, header_label: 'Jumlah Individu/Anggota Rumah Tangga (ART) umur ≥ 10 tahun yang tidak merokok' },
+      { id: 1, code: 'IND_TEKANAN_DARAH', short_name: 'Cek TD', min_age: 15, header_label: 'Jumlah Individu/Anggota Rumah Tangga (ART) umur ≥ 15 tahun yang melakukan cek tekanan darah' },
+      { id: 2, code: 'IND_GULA_DARAH', short_name: 'Cek Gula', min_age: 15, header_label: 'Jumlah Individu/Anggota Rumah Tangga (ART) umur ≥ 15 tahun yang melakukan cek gula darah' },
+    ]
+  }, [indicators])
+
+  const tableHeaders = useMemo(() => {
+    const headers = ['No', 'Kecamatan', 'Puskesmas', 'Desa / Kel', 'Total ART Disurvei']
+    dynamicAgeBrackets.forEach((bracket) => {
+      headers.push(bracket.short_label || `ART ≥ ${bracket.age} th`)
+    })
+    dynamicIndicators.forEach((ind) => {
+      headers.push(`${ind.short_name || ind.name} (≥${ind.min_age} th)`)
+    })
+    headers.push('Individu Sehat', '% Sehat', 'Individu Tidak Sehat', '% Tidak Sehat', 'Aksi')
+    return headers
+  }, [dynamicAgeBrackets, dynamicIndicators])
 
   const activeFilterCount = Object.values(appliedFilters).filter(Boolean).length + (search ? 1 : 0)
 
@@ -104,44 +154,14 @@ export default function ReportPHSKabupaten() {
   const handleExport = async () => {
     try {
       const res = await fetchPHSKabupatenRecords({ page: 1, perPage: 999, search, ...appliedFilters })
-      const exportRows = res.data
-      exportRowsToExcel({
-        filename: 'rekap-phbs-kabupaten',
+      const exportRows = res?.data || []
+      exportPHSReportToExcel({
+        filename: `rekap-phs-kabupaten-${appliedFilters.year || new Date().getFullYear()}`,
         sheetName: 'PHS Kabupaten',
-        columns: [
-          'N0', 'KECAMATAN', 'PUSKESMAS', 'DESA / KELURAHAN', 
-          'Jumlah seluruh Individu/Anggota Rumah Tangga (ART) yang disurvei', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 5 tahun yang Disurvei', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 10 tahun yang Disurvei', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 15 tahun yang Disurvei', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 5 tahun yang konsumsi buah dan/atau sayur', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 10 tahun yang melakukan aktivitas fisik', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 10 tahun yang mencuci tangan dengan benar', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 10 tahun yang tidak merokok', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 15 tahun yang melakukan cek tekanan darah', 
-          'Jumlah Individu/Anggota Rumah Tangga (ART) umur >= 15 tahun yang melakukan cek gula darah', 
-          'Sehat', '% Sehat', 'Tidak Sehat', '% Tidak Sehat'
-        ],
-        rows: exportRows.map((row, index) => [
-          index + 1,
-          row.districtName,
-          row.puskesmasName,
-          row.villageName,
-          row.artTotal,
-          row.artAge5,
-          row.artAge10,
-          row.artAge15,
-          row.fruitVegetableHealthy,
-          row.physicalActivityHealthy,
-          row.handWashingHealthy,
-          row.noSmokingHealthy,
-          row.bloodPressureCheckHealthy,
-          row.bloodSugarCheckHealthy,
-          row.healthyIndividuals,
-          row.artTotal > 0 ? Math.round((row.healthyIndividuals / row.artTotal) * 100) : 0,
-          row.unhealthyIndividuals,
-          row.artTotal > 0 ? Math.round((row.unhealthyIndividuals / row.artTotal) * 100) : 0,
-        ]),
+        ageBrackets: res?.ageBrackets || dynamicAgeBrackets,
+        indicators: res?.indicators || dynamicIndicators,
+        rows: exportRows,
+        districtTotalRow: res?.districtTotalRow || districtTotalRow,
       })
     } catch(err) {
       console.error(err)
@@ -163,14 +183,14 @@ export default function ReportPHSKabupaten() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <Building2 size={22} />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Rekap PHBS Kabupaten</h2>
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Rekap berjenjang kecamatan, puskesmas, dan desa/kelurahan yang mengikuti kebutuhan format PHS kabupaten.</p>
+            <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Rekap PHS Kabupaten</h2>
+            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Rekap berjenjang kecamatan, puskesmas, dan desa/kelurahan yang mengikuti standar survei PHS 2026 dan matriks penilaian aktif.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -183,8 +203,9 @@ export default function ReportPHSKabupaten() {
             className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
+          <ExportOfficialPhsButton initialFilters={appliedFilters} />
         </div>
       </div>
 
@@ -292,62 +313,99 @@ export default function ReportPHSKabupaten() {
                 <Building2 size={20} className="text-blue-600 dark:text-blue-300" />
               </div>
               <div>
-                <h3 className="text-base font-semibold text-blue-900 dark:text-blue-100">Informasi Perhitungan Tabel PHS Kabupaten</h3>
+                <h3 className="text-base font-semibold text-blue-900 dark:text-blue-100">Informasi Perhitungan Tabel PHS Kabupaten (Standar PHS 2026)</h3>
                 <p className="mt-2 text-sm text-blue-800 dark:text-blue-200">
-                  Total individu/ART yang telah disurvei pada filter aktif ini adalah <strong>{formatNumber(stats.artTotal || 0)} ART</strong>. Tabel ini menampilkan akumulasi penduduk berdasarkan batasan umurnya masing-masing sesuai standar PHS Kabupaten:
+                  Total individu/ART yang telah disurvei pada filter aktif ini adalah <strong>{formatNumber(stats.artTotal || 0)} ART</strong>. Tabel dan format ekspor mengikuti susunan kelompok umur dan matriks penilaian indikator survei aktif:
                 </p>
                 <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-blue-800 dark:text-blue-200">
-                  <li><strong>Konsumsi Buah & Sayur:</strong> Dihitung dari ART yang berumur &ge; 5 tahun.</li>
+                  <li><strong>Konsumsi Buah & Sayur:</strong> Dihitung dari ART yang berumur &ge; 10 tahun (minimal 3 porsi: 2 sayur + 1 buah setiap hari).</li>
                   <li><strong>Aktivitas Fisik, Cuci Tangan, Tidak Merokok:</strong> Dihitung dari ART yang berumur &ge; 10 tahun.</li>
-                  <li><strong>Cek Tekanan Darah & Cek Gula Darah:</strong> Dihitung dari ART yang berumur &ge; 15 tahun.</li>
-                  <li><strong>Sehat & Tidak Sehat:</strong> Menggambarkan jumlah individu yang berstatus sehat berdasarkan seluruh indikator yang relevan untuk umurnya.</li>
+                  <li><strong>Cek Tekanan Darah & Cek Gula Darah:</strong> Dihitung dari ART yang berumur &ge; 15 tahun (minimal 1 kali setahun).</li>
+                  <li><strong>Status Sehat & Tidak Sehat:</strong> Sesuai logika matriks <code>ALL_OR_NOTHING</code> — individu berstatus Sehat jika seluruh indikator yang berlaku untuk umurnya terpenuhi, dan Tidak Sehat bila ada satu atau lebih indikator yang belum terpenuhi.</li>
                 </ul>
               </div>
             </div>
           </div>
 
           <DataTable
-            headers={[
-              'No', 'Kecamatan', 'Puskesmas', 'Desa / Kel',
-              'Total ART Disurvei', 'ART ≥ 5 th', 'ART ≥ 10 th', 'ART ≥ 15 th',
-              'Buah/Sayur Sehat (≥5 th)', 'Aktivitas Sehat (≥10 th)', 'Cuci Tangan Sehat (≥10 th)', 'Tidak Merokok Sehat (≥10 th)', 'Cek TD Sehat (≥15 th)', 'Cek Gula Sehat (≥15 th)',
-              'Individu Sehat', '% Sehat', 'Individu Tidak Sehat', '% Tidak Sehat', 'Aksi'
-            ]}
+            headers={tableHeaders}
             pagination={meta}
             onPageChange={setPage}
             isLoading={isLoading}
-            emptyState="Belum ada data rekap PHBS yang cocok dengan filter saat ini."
+            emptyState="Belum ada data rekap PHS yang cocok dengan filter saat ini."
             minWidth="min-w-[2400px]"
           >
+            {districtTotalRow && districtTotalRow.artTotal > 0 ? (
+              <tr className="border-b-2 border-slate-300 bg-slate-100 font-bold dark:border-slate-700 dark:bg-slate-800/80">
+                <td className="px-6 py-4 text-sm font-bold text-slate-900 dark:text-white" colSpan={4}>
+                  TOTAL KABUPATEN
+                </td>
+                <td className="px-6 py-4 text-center text-sm font-bold text-slate-900 dark:text-white">{formatNumber(districtTotalRow.artTotal)}</td>
+                {dynamicAgeBrackets.map((bracket) => {
+                  const val = districtTotalRow[bracket.key] !== undefined ? districtTotalRow[bracket.key] : (bracket.age === 10 ? districtTotalRow.artAge10 : districtTotalRow.artAge15)
+                  return (
+                    <td key={bracket.key} className="px-6 py-4 text-center text-sm font-semibold text-slate-700 dark:text-slate-300">
+                      {formatNumber(val || 0)}
+                    </td>
+                  )
+                })}
+
+                {dynamicIndicators.map((ind) => {
+                  const indData = districtTotalRow.indicators?.[ind.code]
+                  const count = indData?.healthy ?? indData?.healthy_count ?? 0
+                  return (
+                    <td key={ind.code} className="px-6 py-4 text-center text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                      {formatNumber(count)}
+                    </td>
+                  )
+                })}
+
+                <td className="px-6 py-4 text-center text-sm font-bold text-emerald-600 dark:text-emerald-400">{formatNumber(districtTotalRow.healthyIndividuals)}</td>
+                <td className="px-6 py-4 text-center text-sm font-bold text-emerald-600 dark:text-emerald-400">{districtTotalRow.iks}%</td>
+                <td className="px-6 py-4 text-center text-sm font-bold text-rose-500 dark:text-rose-400">{formatNumber(districtTotalRow.unhealthyIndividuals)}</td>
+                <td className="px-6 py-4 text-center text-sm font-bold text-rose-500 dark:text-rose-400">{districtTotalRow.artTotal > 0 ? (100 - districtTotalRow.iks).toFixed(0) + '%' : '-'}</td>
+                <td className="px-6 py-4 text-center text-xs text-slate-400">-</td>
+              </tr>
+            ) : null}
             {data.map((record, index) => {
               const rowNumber = meta ? (meta.page - 1) * meta.perPage + index + 1 : index + 1
+              const healthyPctStr = record.artTotal > 0 ? `${record.iks !== undefined ? record.iks : Math.round((record.healthyIndividuals / record.artTotal) * 100)}%` : '-'
+              const unhealthyPctStr = record.artTotal > 0 ? `${record.iks !== undefined ? Math.max(0, 100 - record.iks).toFixed(0) : Math.round((record.unhealthyIndividuals / record.artTotal) * 100)}%` : '-'
               return (
                 <tr key={record.id} className="align-top transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/40">
                   <td className="px-6 py-4 text-sm font-medium text-slate-800 dark:text-white">{rowNumber}</td>
                   <td className="px-6 py-4 font-medium text-slate-800 dark:text-white">{record.districtName}</td>
                   <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{record.puskesmasName}</td>
                   <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{record.villageName}</td>
-                  
+
                   <td className="px-6 py-4 text-sm text-center font-medium text-slate-800 dark:text-slate-200">{formatNumber(record.artTotal)}</td>
-                  <td className="px-6 py-4 text-sm text-center text-slate-600 dark:text-slate-300">{record.artTotal > 0 ? formatNumber(record.artAge5) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center text-slate-600 dark:text-slate-300">{record.artTotal > 0 ? formatNumber(record.artAge10) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center text-slate-600 dark:text-slate-300">{record.artTotal > 0 ? formatNumber(record.artAge15) : '-'}</td>
-                  
-                  <td className="px-6 py-4 text-sm text-center font-medium text-emerald-600 dark:text-emerald-400">{record.artTotal > 0 ? formatNumber(record.fruitVegetableHealthy) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center font-medium text-emerald-600 dark:text-emerald-400">{record.artTotal > 0 ? formatNumber(record.physicalActivityHealthy) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center font-medium text-emerald-600 dark:text-emerald-400">{record.artTotal > 0 ? formatNumber(record.handWashingHealthy) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center font-medium text-emerald-600 dark:text-emerald-400">{record.artTotal > 0 ? formatNumber(record.noSmokingHealthy) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center font-medium text-emerald-600 dark:text-emerald-400">{record.artTotal > 0 ? formatNumber(record.bloodPressureCheckHealthy) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center font-medium text-emerald-600 dark:text-emerald-400">{record.artTotal > 0 ? formatNumber(record.bloodSugarCheckHealthy) : '-'}</td>
-                  
+                  {dynamicAgeBrackets.map((bracket) => {
+                    const val = record[bracket.key] !== undefined ? record[bracket.key] : (bracket.age === 10 ? record.artAge10 : record.artAge15)
+                    return (
+                      <td key={bracket.key} className="px-6 py-4 text-sm text-center text-slate-600 dark:text-slate-300">
+                        {record.artTotal > 0 ? formatNumber(val || 0) : '-'}
+                      </td>
+                    )
+                  })}
+
+                  {dynamicIndicators.map((ind) => {
+                    const indData = record.indicators?.[ind.code]
+                    const count = indData?.healthy_count ?? (record[`ind_${ind.id}_healthy`] || 0)
+                    return (
+                      <td key={ind.code} className="px-6 py-4 text-sm text-center font-medium text-emerald-600 dark:text-emerald-400">
+                        {record.artTotal > 0 ? formatNumber(count) : '-'}
+                      </td>
+                    )
+                  })}
+
                   <td className="px-6 py-4 text-sm text-center font-bold text-emerald-600 dark:text-emerald-400">{record.artTotal > 0 ? formatNumber(record.healthyIndividuals) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center font-bold text-emerald-600 dark:text-emerald-400">{record.artTotal > 0 ? `${Math.round((record.healthyIndividuals / record.artTotal) * 100)}%` : '-'}</td>
+                  <td className="px-6 py-4 text-sm text-center font-bold text-emerald-600 dark:text-emerald-400">{healthyPctStr}</td>
                   <td className="px-6 py-4 text-sm text-center font-bold text-rose-500 dark:text-rose-400">{record.artTotal > 0 ? formatNumber(record.unhealthyIndividuals) : '-'}</td>
-                  <td className="px-6 py-4 text-sm text-center font-bold text-rose-500 dark:text-rose-400">{record.artTotal > 0 ? `${Math.round((record.unhealthyIndividuals / record.artTotal) * 100)}%` : '-'}</td>
-                  
+                  <td className="px-6 py-4 text-sm text-center font-bold text-rose-500 dark:text-rose-400">{unhealthyPctStr}</td>
+
                   <td className="px-6 py-4">
                     <div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                      <TableActionButton icon={<Eye size={16} />} label="Detail Rekap PHBS Kabupaten" onClick={() => setSelectedRecord(record)} />
+                      <TableActionButton icon={<Eye size={16} />} label="Detail Rekap PHS Kabupaten" onClick={() => setSelectedRecord(record)} />
                     </div>
                   </td>
                 </tr>

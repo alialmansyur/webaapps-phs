@@ -11,6 +11,8 @@ class RoleMenuService
 {
     private const SYSTEM_ROLE_CODES = ['admin', 'dinkes', 'puskesmas', 'kader', 'auditor', 'analis'];
 
+    private const ADMIN_LOCKED_MENU_CODES = ['admin-settings-rbac'];
+
     public function matrix(): array
     {
         $roles = Role::query()->orderBy('id')->get();
@@ -31,15 +33,30 @@ class RoleMenuService
                 'is_system' => $this->isSystemRole($role),
                 'can_delete' => ! $this->isSystemRole($role),
             ])->all(),
-            'menu_groups' => $menus->map(fn (Menu $menu) => [
-                'id' => $menu->code,
-                'title' => $menu->title,
-                'children' => $menu->children->where('is_active', true)->sortBy('sort_order')->map(fn (Menu $child) => [
-                    'id' => $child->code,
-                    'title' => $child->title,
-                    'path' => $child->path,
-                ])->values()->all(),
-            ])->all(),
+            'menu_groups' => $menus->map(function (Menu $menu) {
+                $children = $menu->children->where('is_active', true)->sortBy('sort_order');
+                if ($children->isEmpty() && $menu->path) {
+                    $mappedChildren = [
+                        [
+                            'id' => $menu->code,
+                            'title' => $menu->title,
+                            'path' => $menu->path,
+                        ],
+                    ];
+                } else {
+                    $mappedChildren = $children->map(fn (Menu $child) => [
+                        'id' => $child->code,
+                        'title' => $child->title,
+                        'path' => $child->path,
+                    ])->values()->all();
+                }
+
+                return [
+                    'id' => $menu->code,
+                    'title' => $menu->title,
+                    'children' => $mappedChildren,
+                ];
+            })->all(),
             'role_menus' => $roleMenus,
         ];
     }
@@ -53,7 +70,12 @@ class RoleMenuService
                     continue;
                 }
 
-                $menuIds = Menu::query()->whereIn('code', $menuCodes)->pluck('id')->all();
+                if ($role->code === 'admin') {
+                    // The admin must always be able to reach the RBAC page, or the matrix can no longer be repaired from the UI.
+                    $menuCodes = array_merge($menuCodes, self::ADMIN_LOCKED_MENU_CODES);
+                }
+
+                $menuIds = Menu::query()->whereIn('code', array_unique($menuCodes))->pluck('id')->all();
                 $role->menus()->sync($menuIds);
             }
         });

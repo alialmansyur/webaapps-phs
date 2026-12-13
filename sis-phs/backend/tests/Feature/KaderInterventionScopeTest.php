@@ -100,7 +100,7 @@ class KaderInterventionScopeTest extends TestCase
 
     private function createSubmittedSurvey(int $surveyorId, string $districtId, string $villageId, string $nik, string $kk): Survey
     {
-        \DB::table('reg_provinces')->insert([
+        \DB::table('reg_provinces')->insertOrIgnore([
             'id' => '32',
             'name' => 'Jawa Barat',
             'created_at' => now(),
@@ -132,7 +132,7 @@ class KaderInterventionScopeTest extends TestCase
         ]);
 
         $periodId = \DB::table('mstr_periods')->insertGetId([
-            'year' => random_int(2024, 2030),
+            'year' => random_int(2080, 2150),
             'is_active' => true,
             'created_at' => now(),
             'updated_at' => now(),

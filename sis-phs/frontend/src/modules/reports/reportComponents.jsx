@@ -7,7 +7,7 @@ export function SelectField({ label, value, onChange, options }) {
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+        className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#115e59]/50"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
@@ -24,7 +24,7 @@ export function DateField({ label, value, onChange }) {
         type="date"
         value={value || ''}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+        className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#115e59]/50"
       />
     </label>
   )
@@ -75,7 +75,7 @@ export function ChartCard({
     <section className={`app-panel-shell p-6 ${className}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          {eyebrow ? <div className="text-xs font-bold uppercase tracking-[0.2em] text-teal-600 dark:text-teal-400">{eyebrow}</div> : null}
+          {eyebrow ? <div className="text-xs font-bold uppercase tracking-[0.2em] text-[#115e59] dark:text-teal-400">{eyebrow}</div> : null}
           <h3 className="mt-1 text-lg font-bold text-slate-800 dark:text-white">{title}</h3>
           {description ? <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">{description}</p> : null}
         </div>
@@ -131,7 +131,7 @@ export function InsightTextCard({
 
 export function RankedList({ items = [], formatter = (value) => value, tone = 'teal' }) {
   const barTones = {
-    teal: 'bg-teal-500/85',
+    teal: 'bg-[#115e59]',
     amber: 'bg-amber-500/85',
     rose: 'bg-rose-500/85',
     emerald: 'bg-emerald-500/85',

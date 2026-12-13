@@ -1,4 +1,5 @@
-import { apiRequest } from './api';
+import { API_BASE_URL, ApiError, apiRequest } from './api';
+import { clearAuthSession, getBearerToken } from './auth';
 
 const districts = [
   { id: 'dist-pacet', name: 'Kec. Pacet' },
@@ -151,12 +152,28 @@ export async function fetchPHSKabupatenOptions(params) {
   return apiRequest('/admin/reports/phs-kabupaten/options?' + new URLSearchParams(params).toString());
 }
 
-export async function fetchPHSKabupatenRecords(params) {
-  return apiRequest('/admin/reports/phs-kabupaten?' + new URLSearchParams(params).toString());
+export async function fetchPHSKabupatenRecords(params = {}) {
+  const cleanParams = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
+  return apiRequest('/admin/reports/phs-kabupaten?' + new URLSearchParams(cleanParams).toString());
 }
 
 export async function fetchPHSKabupatenStats(params) {
   return apiRequest('/admin/reports/phs-kabupaten/stats?' + new URLSearchParams(params).toString());
+}
+
+export async function fetchDesaReportOptions(params = {}) {
+  const cleanParams = Object.fromEntries(Object.entries(params).filter(([_, v]) => v !== undefined && v !== ''));
+  return apiRequest('/puskesmas/reports/desa/options?' + new URLSearchParams(cleanParams).toString());
+}
+
+export async function fetchDesaReportRecords(params = {}) {
+  const cleanParams = Object.fromEntries(Object.entries(params).filter(([_, v]) => v !== undefined && v !== ''));
+  return apiRequest('/puskesmas/reports/desa?' + new URLSearchParams(cleanParams).toString());
+}
+
+export async function fetchDesaReportStats(params = {}) {
+  const cleanParams = Object.fromEntries(Object.entries(params).filter(([_, v]) => v !== undefined && v !== ''));
+  return apiRequest('/puskesmas/reports/desa/stats?' + new URLSearchParams(cleanParams).toString());
 }
 
 export async function fetchIKSReportOptions(params) {
@@ -201,14 +218,14 @@ export function getValidationStatusMeta(status) {
 
 export function getRankingStatusMeta(status) {
   const map = {
-    excellent: { label: 'Sangat Baik', tone: 'success' },
-    stable: { label: 'Stabil', tone: 'info' },
-    alert: { label: 'Perlu Perhatian', tone: 'warning' },
-    priority: { label: 'Prioritas Intervensi', tone: 'danger' },
-    empty: { label: 'Belum Ada Data', tone: 'default' },
+    excellent: { label: 'Tercapai', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300' },
+    stable: { label: 'Tercapai', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300' },
+    alert: { label: 'Belum Tercapai', tone: 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300' },
+    priority: { label: 'Belum Tercapai', tone: 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300' },
+    empty: { label: 'Belum Ada Data', tone: 'bg-slate-100 text-slate-800 dark:bg-slate-500/20 dark:text-slate-300' },
   }
 
-  return map[status] || { label: status, tone: 'default' }
+  return map[status] || { label: status, tone: 'bg-slate-100 text-slate-800 dark:bg-slate-500/20 dark:text-slate-300' }
 }
 
 export function getIndicatorLabel(value) {
@@ -241,4 +258,54 @@ export async function fetchSurveyIndicatorRecords(params) {
 
 export async function fetchSurveyIndicatorStats(params) {
   return apiRequest('/admin/reports/survey-indicators/stats?' + new URLSearchParams(params).toString());
+}
+
+export async function downloadOfficialPhsExcel(params = {}) {
+  const cleanParams = Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  );
+  const query = new URLSearchParams(cleanParams).toString();
+  const url = `${API_BASE_URL}/admin/reports/phs-official-export${query ? `?${query}` : ''}`;
+
+  const token = getBearerToken();
+  const headers = { Accept: 'application/vnd.ms-excel, application/json' };
+  if (token) {
+    headers.Authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, { method: 'GET', headers });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearAuthSession();
+      if (window.location.pathname !== '/login') {
+        window.location.replace('/login');
+      }
+    }
+    let message = `Gagal mengunduh laporan (${response.status})`;
+    try {
+      const errBody = await response.json();
+      if (errBody?.message) message = errBody.message;
+    } catch {
+      // ignore parse error
+    }
+    throw new ApiError(message, { status: response.status });
+  }
+
+  const disposition = response.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const dateSuffix = cleanParams.startDate || cleanParams.endDate
+    ? `${cleanParams.startDate || 'awal'}-sd-${cleanParams.endDate || 'akhir'}`
+    : (cleanParams.year || new Date().getFullYear());
+  const filename = match?.[1] || `format-resmi-phs-${dateSuffix}.xls`;
+
+  const blob = await response.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(blobUrl);
 }

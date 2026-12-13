@@ -16,6 +16,8 @@ class Respondent extends Model
         'name',
         'birth_date',
         'gender',
+        'education',
+        'occupation',
     ];
 
     protected $casts = [

@@ -27,7 +27,7 @@ export default function DashboardDinkes() {
   }, [filter])
 
   if (loading || !dashboardData) {
-    return <DashboardSkeleton />
+    return <DashboardSkeleton variant="generic" />
   }
 
   const current = dashboardData.data

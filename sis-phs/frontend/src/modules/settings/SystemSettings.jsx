@@ -81,7 +81,7 @@ export default function SystemSettings() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(defaultFilters)
   const [page, setPage] = useState(1)
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useState(false)
   const [selectedPeriod, setSelectedPeriod] = useState(null)
   const [confirmPeriod, setConfirmPeriod] = useState(null)
   const [formMode, setFormMode] = useState('')
@@ -202,7 +202,8 @@ export default function SystemSettings() {
   }
 
   const handleSaveForm = async () => {
-    if (!formDraft.year || !formDraft.name || !formDraft.targetPercentage) {
+    if (!formDraft.year || !formDraft.name || formDraft.targetPercentage === '' || formDraft.targetPercentage === null) {
+      toast.error('Tahun, nama periode, dan target persentase wajib diisi.')
       return
     }
 
@@ -264,7 +265,7 @@ export default function SystemSettings() {
 
   return (
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col justify-between gap-4 p-6 xl:flex-row xl:items-center">
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div className="flex items-start gap-3">
           <div className="master-primary-icon p-3">
             <CalendarRange size={22} />
@@ -284,7 +285,7 @@ export default function SystemSettings() {
             className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <RefreshCcw size={16} />
-            Refresh Filter
+            Refresh
           </button>
           <button
             type="button"
@@ -292,7 +293,7 @@ export default function SystemSettings() {
             className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <Download size={16} />
-            Export Data
+            Export
           </button>
           {isAdmin && (
             <button type="button" onClick={openCreateModal} className="master-primary-btn px-4 py-3 text-sm font-semibold">
@@ -315,7 +316,7 @@ export default function SystemSettings() {
           <select
             value={filters.year}
             onChange={(event) => handleFilterChange('year', event.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
           >
             <option value="">Semua Tahun</option>
             {options.years.map((item) => (
@@ -522,7 +523,7 @@ function InputField({ label, value, onChange, placeholder, type = 'text', min, m
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+        className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
       />
     </label>
   )
@@ -537,7 +538,7 @@ function TextareaField({ label, value, onChange, placeholder }) {
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+        className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
       />
     </label>
   )
@@ -550,7 +551,7 @@ function SelectField({ label, value, onChange, options }) {
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+        className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>

@@ -5,6 +5,13 @@ import { AppRouter } from './router'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import './styles/global.css'
+import { attemptChunkRecoveryReload } from './utils/lazyWithRetry'
+
+window.addEventListener('vite:preloadError', (event) => {
+  if (attemptChunkRecoveryReload()) {
+    event.preventDefault()
+  }
+})
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

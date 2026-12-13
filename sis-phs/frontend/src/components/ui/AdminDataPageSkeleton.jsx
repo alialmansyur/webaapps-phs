@@ -13,22 +13,33 @@ export function AdminDataPageSkeleton({
   actionCount = 3,
   chartCount = 0,
 }) {
-  return (
+  return ( 
     <div className="space-y-6">
-      <div className="master-card-shell flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-6">
-        <div className="flex items-start gap-3">
-          <div className="master-primary-icon p-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+          <div className="master-primary-icon p-3 shrink-0">
             {icon}
           </div>
-          <div className="space-y-2">
-            <h2 className="text-2xl font-bold text-slate-800 dark:text-white">{title}</h2>
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{description}</p>
+          <div className="space-y-1.5 min-w-0 flex-1">
+            <h2 className="text-2xl font-extrabold text-slate-800 dark:text-white tracking-tight truncate sm:whitespace-normal">{title}</h2>
+            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 line-clamp-2">{description}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {Array.from({ length: actionCount }).map((_, index) => (
-            <SkeletonBlock key={index} className="h-12 w-36" />
-          ))}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 flex-nowrap overflow-x-auto sm:overflow-visible">
+          {Array.from({ length: actionCount }).map((_, index) => {
+            const widthClass = actionCount === 3
+              ? (index === 0 ? 'w-24 sm:w-28' : index === 1 ? 'w-24 sm:w-28' : 'w-32 sm:w-38')
+              : actionCount === 2
+              ? (index === 0 ? 'w-24 sm:w-28' : 'w-32 sm:w-38')
+              : 'w-28 sm:w-32'
+
+            return (
+              <SkeletonBlock
+                key={index}
+                className={`h-11 sm:h-12 ${widthClass} shrink-0 rounded-2xl`}
+              />
+            )
+          })}
         </div>
       </div>
 
@@ -75,9 +86,9 @@ export function AdminDataPageSkeleton({
               <SkeletonBlock className="h-11 w-full sm:max-w-xs" />
               <SkeletonBlock className="h-4 w-32" />
             </div>
-            <div className="flex flex-wrap gap-2 justify-end">
-              <SkeletonBlock className="h-11 w-36" />
-              <SkeletonBlock className="h-11 w-32" />
+            <div className="flex items-center gap-2 shrink-0 flex-nowrap justify-end">
+              <SkeletonBlock className="h-11 w-32 shrink-0 rounded-xl" />
+              <SkeletonBlock className="h-11 w-28 shrink-0 rounded-xl" />
             </div>
           </div>
         </div>
@@ -89,9 +100,9 @@ export function AdminDataPageSkeleton({
                 <SkeletonBlock className="h-4 w-24" />
                 <SkeletonBlock className="h-4 w-96 max-w-full" />
               </div>
-              <div className="flex flex-wrap gap-2">
-                <SkeletonBlock className="h-10 w-36" />
-                <SkeletonBlock className="h-10 w-24" />
+              <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+                <SkeletonBlock className="h-10 w-32 shrink-0 rounded-xl" />
+                <SkeletonBlock className="h-10 w-24 shrink-0 rounded-xl" />
               </div>
             </div>
           </div>

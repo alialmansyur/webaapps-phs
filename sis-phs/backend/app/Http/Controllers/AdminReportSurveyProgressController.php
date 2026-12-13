@@ -149,6 +149,7 @@ class AdminReportSurveyProgressController extends Controller
 
         $query->leftJoin('summary_surveys as s', function ($join) use ($startDate, $endDate, $year) {
             $join->on('u.id', '=', 's.surveyor_user_id');
+            $join->whereNotIn('s.status', ['DRAFT', 'VOID']);
             if ($startDate && $endDate) {
                 $join->whereBetween(DB::raw('DATE(s.submitted_at)'), [$startDate, $endDate]);
             } elseif ($startDate) {
@@ -160,12 +161,13 @@ class AdminReportSurveyProgressController extends Controller
             } else {
                 $join->where('s.survey_year', date('Y'));
             }
-        });
+        })
+        ->leftJoin('trx_surveys as ts', 's.survey_id', '=', 'ts.id');
 
         $query->addSelect([
-            DB::raw("COUNT(CASE WHEN s.status IN ('SUBMITTED', 'APPROVED', 'REVISION') THEN 1 END) as surveyedHouseholds"),
-            DB::raw("COUNT(CASE WHEN s.status = 'APPROVED' THEN 1 END) as validatedHouseholds"),
-            DB::raw("COUNT(CASE WHEN s.status IN ('SUBMITTED', 'REVISION') THEN 1 END) as pendingHouseholds")
+            DB::raw("COUNT(CASE WHEN s.status IN ('SUBMITTED', 'APPROVED', 'REVISION') AND (ts.survey_type IS NULL OR ts.survey_type != 'REASSESSMENT') THEN 1 END) as surveyedHouseholds"),
+            DB::raw("COUNT(CASE WHEN s.status IN ('SUBMITTED', 'APPROVED', 'REVISION') AND (ts.survey_type IS NULL OR ts.survey_type != 'REASSESSMENT') THEN 1 END) as validatedHouseholds"),
+            DB::raw("0 as pendingHouseholds")
         ]);
 
         $query->groupBy(
@@ -263,35 +265,37 @@ class AdminReportSurveyProgressController extends Controller
             $puskesmasId = $user->puskesmas_id;
         }
 
-        $query = DB::table('summary_surveys');
+        $query = DB::table('summary_surveys')
+            ->join('trx_surveys as ts', 'summary_surveys.survey_id', '=', 'ts.id')
+            ->whereNotIn('summary_surveys.status', ['DRAFT', 'VOID']);
 
-        if ($districtId) { $query->where('district_id', $districtId); }
-        if ($puskesmasId) { $query->where('puskesmas_id', $puskesmasId); }
-        if ($villageId) { $query->where('village_id', $villageId); }
+        if ($districtId) { $query->where('summary_surveys.district_id', $districtId); }
+        if ($puskesmasId) { $query->where('summary_surveys.puskesmas_id', $puskesmasId); }
+        if ($villageId) { $query->where('summary_surveys.village_id', $villageId); }
 
         if ($startDate && $endDate) {
-            $query->whereBetween(DB::raw('DATE(submitted_at)'), [$startDate, $endDate]);
+            $query->whereBetween(DB::raw('DATE(summary_surveys.submitted_at)'), [$startDate, $endDate]);
         } elseif ($startDate) {
-            $query->whereDate('submitted_at', '>=', $startDate);
+            $query->whereDate('summary_surveys.submitted_at', '>=', $startDate);
         } elseif ($endDate) {
-            $query->whereDate('submitted_at', '<=', $endDate);
+            $query->whereDate('summary_surveys.submitted_at', '<=', $endDate);
         } elseif ($year) {
-            $query->where('survey_year', $year);
+            $query->where('summary_surveys.survey_year', $year);
         } else {
-            $query->where('survey_year', date('Y'));
+            $query->where('summary_surveys.survey_year', date('Y'));
         }
 
         $totals = (clone $query)->select(
-            DB::raw("COUNT(CASE WHEN status IN ('SUBMITTED', 'APPROVED', 'REVISION') THEN 1 END) as surveyedHouseholds"),
-            DB::raw("COUNT(CASE WHEN status = 'APPROVED' THEN 1 END) as validatedHouseholds"),
-            DB::raw("COUNT(CASE WHEN status IN ('SUBMITTED', 'REVISION') THEN 1 END) as pendingHouseholds"),
-            DB::raw("SUM(CASE WHEN is_iks_healthy = 1 THEN 1 ELSE 0 END) as healthyFamilies")
+            DB::raw("COUNT(CASE WHEN (ts.survey_type IS NULL OR ts.survey_type != 'REASSESSMENT') THEN 1 END) as surveyedHouseholds"),
+            DB::raw("COUNT(CASE WHEN (ts.survey_type IS NULL OR ts.survey_type != 'REASSESSMENT') THEN 1 END) as validatedHouseholds"),
+            DB::raw("0 as pendingHouseholds"),
+            DB::raw("SUM(CASE WHEN summary_surveys.is_iks_healthy = 1 AND (ts.survey_type IS NULL OR ts.survey_type != 'REASSESSMENT') THEN 1 ELSE 0 END) as healthyFamilies")
         )->first();
 
         // For chart data, group by region
         $chartQuery = (clone $query)->select(
-            DB::raw("COUNT(CASE WHEN status IN ('SUBMITTED', 'APPROVED', 'REVISION') THEN 1 END) as surveyed"),
-            DB::raw("COUNT(CASE WHEN status = 'APPROVED' THEN 1 END) as validated")
+            DB::raw("COUNT(CASE WHEN (ts.survey_type IS NULL OR ts.survey_type != 'REASSESSMENT') THEN 1 END) as surveyed"),
+            DB::raw("COUNT(CASE WHEN (ts.survey_type IS NULL OR ts.survey_type != 'REASSESSMENT') THEN 1 END) as validated")
         );
 
         if ($puskesmasId) {

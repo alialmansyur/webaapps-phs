@@ -7,11 +7,11 @@ const roleMeta = {
   },
   puskesmas: {
     label: 'Puskesmas',
-    homePath: '/puskesmas/dashboard',
+    homePath: '/admin/dashboard',
   },
   dinkes: {
     label: 'Dinkes',
-    homePath: '/dinkes/dashboard',
+    homePath: '/admin/dashboard',
   },
   admin: {
     label: 'Admin',
@@ -54,10 +54,34 @@ export function getRoleMenu(_roleRaw, session = getAuthSession()) {
 }
 
 export function canAccessRoute(path, session = getAuthSession()) {
+  if (!path) return false
   if (path === '/kader/profile/account') return true
+
+  const role = normalizeRole(session?.user?.roles?.[0] || session?.role || '')
+
+  // Izinkan akses rute formulir survei baru & ringkasan untuk role kader, puskesmas, dan admin
+  if (
+    path === '/kader/surveys/new' ||
+    path === '/puskesmas/surveys/new' ||
+    path === '/admin/surveys/new'
+  ) {
+    if (['kader', 'puskesmas', 'admin'].includes(role)) {
+      return true
+    }
+  }
+
   if (path.startsWith('/kader/surveys/summary/')) {
+    if (['kader', 'puskesmas', 'admin'].includes(role)) {
+      return true
+    }
     return hasMenuAccess('/kader/surveys/history', session) || hasMenuAccess('/kader/surveys/new', session)
   }
+
+  // Jika user punya akses ke menu database survei puskesmas/admin, izinkan akses input survei
+  if (path === '/kader/surveys/new' && (hasMenuAccess('/puskesmas/surveys/database', session) || hasMenuAccess('/admin/surveys/database', session))) {
+    return true
+  }
+
   return hasMenuAccess(path, session)
 }
 

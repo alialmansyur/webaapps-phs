@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use App\Models\Survey;
+use App\Services\AuthService;
 
 class ProfileController extends Controller
 {
@@ -55,6 +56,7 @@ class ProfileController extends Controller
             'lastSyncAt' => now()->toIso8601String(),
             'deviceLabel' => 'Web Browser',
             'joinedAt' => $user->created_at?->toIso8601String() ?? now()->toIso8601String(),
+            'mustResetPassword' => (bool) $user->must_reset_password,
         ]);
     }
 
@@ -74,13 +76,17 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function updatePassword(UpdatePasswordRequest $request): JsonResponse
+    public function updatePassword(UpdatePasswordRequest $request, AuthService $authService): JsonResponse
     {
         $user = $request->user();
 
         $user->update([
             'password' => Hash::make($request->validated('password')),
+            'must_reset_password' => false,
         ]);
+
+        // Sign out every other device; the current session keeps working.
+        $authService->revokeTokens($user, $user->currentAccessToken());
 
         return response()->json([
             'message' => 'Password berhasil diperbarui.'

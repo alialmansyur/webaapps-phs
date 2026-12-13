@@ -1,8 +1,8 @@
 export const dashboardStatusTone = (value) => {
   const text = String(value || '').toLowerCase()
-  if (text.includes('baik') || text.includes('on track') || text.includes('aman') || text.includes('selesai')) return 'success'
-  if (text.includes('pantau') || text.includes('stabil') || text.includes('draft')) return 'info'
-  if (text.includes('prioritas') || text.includes('atensi') || text.includes('intervensi')) return 'warning'
+  if (text.includes('baik') || text.includes('on track') || text.includes('aman') || text.includes('selesai') || text.includes('sehat') || text.includes('terverifikasi')) return 'success'
+  if (text.includes('pantau') || text.includes('stabil') || text.includes('draft') || text.includes('terdata') || text.includes('info')) return 'info'
+  if (text.includes('prioritas') || text.includes('atensi') || text.includes('intervensi') || text.includes('terjadwal') || text.includes('ulang') || text.includes('revisi')) return 'warning'
   return 'danger'
 }
 

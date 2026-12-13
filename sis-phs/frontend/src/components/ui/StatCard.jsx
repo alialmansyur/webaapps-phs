@@ -1,7 +1,7 @@
 export function StatCard({ title, value, subtitle, icon, trend, color = 'blue', targetValue, currentValue, targetLabel }) {
   const colors = {
     blue: 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400',
-    teal: 'bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-400',
+    teal: 'bg-teal-50 text-[#115e59] dark:bg-[#115e59]/20 dark:text-teal-300',
     emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400',
     rose: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400',
     amber: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400',
@@ -10,7 +10,7 @@ export function StatCard({ title, value, subtitle, icon, trend, color = 'blue', 
 
   const bgColors = {
     blue: 'bg-blue-500',
-    teal: 'bg-teal-500',
+    teal: 'bg-[#115e59]',
     emerald: 'bg-emerald-500',
     rose: 'bg-rose-500',
     amber: 'bg-amber-500',

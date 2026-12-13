@@ -17,7 +17,7 @@ export function FilterBar({
             </div>
             <input
               type="text"
-              className="w-full pl-10 pr-4 py-2.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/50 dark:text-white"
+              className="w-full pl-10 pr-4 py-2.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#115e59]/50 dark:text-white"
               placeholder={placeholder}
               onChange={(e) => onSearch && onSearch(e.target.value)}
             />
@@ -26,7 +26,7 @@ export function FilterBar({
         </div>
         <div className="w-full lg:w-auto flex flex-wrap gap-2 justify-end">
           {children}
-        </div>
+        </div> 
       </div>
     </div>
   )

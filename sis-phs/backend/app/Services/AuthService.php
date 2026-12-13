@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthService
 {
@@ -35,12 +37,57 @@ class AuthService
             ]);
         }
 
+        if ($user->role && ! $user->role->is_active) {
+            throw ValidationException::withMessages([
+                'username' => ['Role akun ini sedang dinonaktifkan. Hubungi administrator.'],
+            ]);
+        }
+
         $user->forceFill(['last_login_at' => now()])->save();
 
+        $expiresAt = $this->tokenExpiresAt();
+        $token = $user->createToken($deviceName, ['*'], $expiresAt);
+
         return [
-            'token' => $user->createToken($deviceName)->plainTextToken,
+            'token' => $token->plainTextToken,
+            'expires_at' => $expiresAt?->toIso8601String(),
             'user' => $this->buildMePayload($user->fresh(['role', 'district', 'puskesmas', 'village'])),
         ];
+    }
+
+    public function tokenExpiresAt(): ?Carbon
+    {
+        $minutes = (int) config('sanctum.expiration');
+
+        return $minutes > 0 ? now()->addMinutes($minutes) : null;
+    }
+
+    /**
+     * Effective expiry of a token: the earlier of its expires_at and created_at + sanctum.expiration.
+     */
+    public function expiryForToken(mixed $token): ?Carbon
+    {
+        if (! $token instanceof PersonalAccessToken) {
+            return null;
+        }
+
+        $minutes = (int) config('sanctum.expiration');
+        $candidates = array_filter([
+            $token->expires_at ? Carbon::parse($token->expires_at) : null,
+            $minutes > 0 && $token->created_at ? Carbon::parse($token->created_at)->addMinutes($minutes) : null,
+        ]);
+
+        return $candidates ? min($candidates) : null;
+    }
+
+    /**
+     * Revoke all API tokens of a user, optionally keeping one (e.g. the token making the request).
+     */
+    public function revokeTokens(User $user, mixed $exceptToken = null): void
+    {
+        $user->tokens()
+            ->when($exceptToken instanceof PersonalAccessToken, fn ($query) => $query->whereKeyNot($exceptToken->getKey()))
+            ->delete();
     }
 
     public function buildMePayload(User $user): array
@@ -63,6 +110,9 @@ class AuthService
             'full_name' => $user->full_name,
             'email' => $user->email,
             'phone' => $user->phone,
+            'puskesmas_id' => $user->puskesmas_id,
+            'district_id' => $user->district_id,
+            'village_id' => $user->village_id,
             'duty_location' => $user->puskesmas?->name ?? $user->village?->name ?? $user->district?->name,
             'is_active' => $user->is_active,
             'must_reset_password' => $user->must_reset_password,
@@ -128,22 +178,6 @@ class AuthService
             })
             ->values()
             ->all();
-    }
-
-    public function createResetToken(string $identity): array
-    {
-        $user = User::query()
-            ->where('username', $identity)
-            ->orWhere('email', $identity)
-            ->firstOrFail();
-
-        $token = Password::broker()->createToken($user);
-
-        return [
-            'username' => $user->username,
-            'email' => $user->email,
-            'token' => $token,
-        ];
     }
 
     public function resetPassword(string $username, string $token, string $password): void

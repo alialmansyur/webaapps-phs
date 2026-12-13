@@ -81,7 +81,7 @@ class LookupController extends Controller
 
     public function villages(Request $request): JsonResponse
     {
-        $query = Village::query()->orderBy('name');
+        $query = Village::query()->with('district:id,name')->select(['id', 'district_id', 'name'])->orderBy('name');
 
         if ($request->filled('district_id')) {
             $query->where('district_id', $request->query('district_id'));
@@ -89,7 +89,7 @@ class LookupController extends Controller
 
         if ($request->filled('puskesmas_id')) {
             $puskesmasId = (int) $request->query('puskesmas_id');
-            $query->whereHas('puskesmas', fn ($builder) => $builder->where('puskesmas.id', $puskesmasId));
+            $query->whereHas('faskes', fn ($builder) => $builder->where('mstr_faskes.id', $puskesmasId));
         }
 
         if ($request->filled('faskes_id')) {
@@ -101,17 +101,26 @@ class LookupController extends Controller
             $query->where('name', 'like', '%' . $request->search . '%');
         }
 
-        if ($request->user() && $this->scopeResolver->roleCode($request->user()) !== 'admin') {
-            if ($request->user()->village_id) {
-                $query->where('id', $request->user()->village_id);
+        $user = $request->user();
+        if ($user && $this->scopeResolver->roleCode($user) !== 'admin') {
+            if ($user->puskesmas_id) {
+                $query->whereHas('faskes', fn ($builder) => $builder->where('mstr_faskes.id', $user->puskesmas_id));
+            } elseif ($user->village_id) {
+                $query->where('id', $user->village_id);
+            } elseif ($user->district_id) {
+                $query->where('district_id', $user->district_id);
             } else {
-                $allowed = $this->scopeResolver->allowedPuskesmasIds($request->user());
+                $allowed = $this->scopeResolver->allowedPuskesmasIds($user);
                 if (! empty($allowed)) {
-                    $query->where(function ($q) use ($allowed) {
-                        $q->whereHas('puskesmas', fn ($builder) => $builder->whereIn('puskesmas.id', $allowed))
-                          ->orWhereHas('faskes', fn ($builder) => $builder->whereIn('mstr_faskes.id', $allowed));
-                    });
+                    $query->whereHas('faskes', fn ($builder) => $builder->whereIn('mstr_faskes.id', $allowed));
                 }
+            }
+        }
+
+        // Jika mode all atau admin tanpa filter, lingkupkan ke seluruh desa binaan faskes kabupaten (bukan seluruh Indonesia)
+        if ($request->boolean('all') || (!$request->filled('district_id') && !$request->filled('puskesmas_id') && !$request->filled('faskes_id') && !$request->filled('search'))) {
+            if (!$user || $this->scopeResolver->roleCode($user) === 'admin' || (!$user->village_id && !$user->district_id)) {
+                $query->whereHas('faskes');
             }
         }
 

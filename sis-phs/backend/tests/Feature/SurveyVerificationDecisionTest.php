@@ -51,16 +51,8 @@ class SurveyVerificationDecisionTest extends TestCase
             'notes' => 'Valid',
         ]);
 
-        $response->assertOk();
-        $response->assertJsonPath('status', 'APPROVED');
-
-        $this->assertDatabaseHas('summary_surveys', [
-            'survey_id' => $survey->id,
-            'status' => 'APPROVED',
-            'iks_score' => 1,
-            'is_iks_unhealthy' => 0,
-            'is_phs_healthy' => 1,
-        ]);
+        // Alur verifikasi manual dinonaktifkan (410 Gone)
+        $response->assertStatus(410);
     }
 
     private function firstOrCreateRoles(): array

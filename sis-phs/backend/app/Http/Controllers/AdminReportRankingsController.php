@@ -55,8 +55,8 @@ class AdminReportRankingsController extends Controller
                 'f.name as puskesmasName',
                 'd.name as districtName',
                 DB::raw("COUNT(CASE WHEN h.status IN ('SUBMITTED', 'APPROVED', 'REVISION') THEN 1 END) as surveyedFamilies"),
-                DB::raw("COUNT(CASE WHEN h.status = 'APPROVED' THEN 1 END) as validatedFamilies"),
-                DB::raw("COUNT(CASE WHEN h.status IN ('SUBMITTED', 'REVISION') THEN 1 END) as backlog"),
+                DB::raw("COUNT(CASE WHEN h.status IN ('APPROVED', 'SUBMITTED') THEN 1 END) as validatedFamilies"),
+                DB::raw("COUNT(CASE WHEN h.status = 'REVISION' THEN 1 END) as backlog"),
                 DB::raw("AVG(h.iks_score) as avgIks"),
                 DB::raw("SUM(CASE WHEN h.is_iks_healthy = 1 THEN 1 ELSE 0 END) as healthyFamilies"),
                 DB::raw("SUM(CASE WHEN h.is_iks_unhealthy = 1 THEN 1 ELSE 0 END) as unhealthyFamilies"),
@@ -65,20 +65,9 @@ class AdminReportRankingsController extends Controller
 
             $query->orderBy('avgIks', 'desc');
 
-            $perPage = (int) $request->query('perPage', 5);
-            $page = (int) $request->query('page', 1);
+            $records = $query->get();
 
-            if ($perPage === 999) {
-                $records = $query->get();
-                $total = $records->count();
-                $items = $records;
-            } else {
-                $paginator = $query->paginate($perPage, ['*'], 'page', $page);
-                $total = $paginator->total();
-                $items = $paginator->items();
-            }
-
-            $mapped = collect($items)->map(function ($item) {
+            $mapped = collect($records)->map(function ($item) {
                 $totalFam = $item->surveyedFamilies ?: 1;
                 
                 $avgIks = (float) $item->avgIks;
@@ -107,13 +96,23 @@ class AdminReportRankingsController extends Controller
                 $mapped = $mapped->filter(function ($item) use ($rankingStatusFilter) {
                     return $item['rankingStatus'] === $rankingStatusFilter;
                 })->values();
-                $total = $mapped->count();
             }
+
+            $total = $mapped->count();
+
+            $perPage = (int) $request->query('perPage', 5);
+            $page = (int) $request->query('page', 1);
 
             $totalPages = $perPage > 0 ? ceil($total / $perPage) : 1;
 
+            if ($perPage === 999) {
+                $items = $mapped->values()->all();
+            } else {
+                $items = $mapped->slice(($page - 1) * $perPage, $perPage)->values()->all();
+            }
+
             return [
-                'data' => $mapped,
+                'data' => $items,
                 'meta' => [
                     'page' => $page,
                     'perPage' => $perPage,
@@ -157,18 +156,12 @@ class AdminReportRankingsController extends Controller
         })->count();
 
         $year = $request->query('year') ?: date('Y');
-        $periodType = $request->query('period');
         
         $targetQuery = DB::table('mstr_yearly_targets')
             ->join('mstr_periods', 'mstr_yearly_targets.period_id', '=', 'mstr_periods.id')
-            ->where('mstr_periods.year', $year);
+            ->where('mstr_periods.year', $year)
+            ->where('mstr_periods.type', 'REGULAR');
             
-        if ($periodType) {
-            $targetQuery->where('mstr_periods.type', $periodType);
-        } else {
-            $targetQuery->where('mstr_periods.is_active', true);
-        }
-        
         $targetRecord = $targetQuery->first(['mstr_yearly_targets.target_value']);
         $targetValue = $targetRecord ? (int)$targetRecord->target_value : 19;
 

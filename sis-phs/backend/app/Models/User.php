@@ -81,6 +81,22 @@ class User extends Authenticatable
         return $this->hasMany(UserScope::class);
     }
 
+    public function surveys(): HasMany
+    {
+        return $this->hasMany(Survey::class, 'surveyor_user_id');
+    }
+
+    public function hasRole(string|array $roles): bool
+    {
+        $role = $this->role ?? Role::find($this->role_id);
+        if (!$role) {
+            return false;
+        }
+        $expected = array_map('strtolower', (array) $roles);
+        return in_array(strtolower($role->code), $expected, true)
+            || in_array(strtolower($role->name), $expected, true);
+    }
+
     public function menus(): HasManyThrough
     {
         return $this->hasManyThrough(Menu::class, RoleMenu::class, 'role_id', 'id', 'role_id', 'menu_id');
