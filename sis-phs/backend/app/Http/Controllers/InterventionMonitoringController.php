@@ -204,11 +204,32 @@ class InterventionMonitoringController extends Controller
         }
         $puskesmasList = $puskesmasQuery->get(['id', 'name', 'code']);
 
-        $indicators = Indicator::where('is_active', true)->get(['id', 'name', 'code']);
-        $districts = District::get(['id', 'name']);
-        $villages = Village::get(['id', 'name', 'district_id']);
+        $indicators = Indicator::where('is_active', true)->orderBy('id')->get(['id', 'name', 'code']);
 
-        $kaderQuery = User::whereHas('roles', fn($q) => $q->where('name', 'kader'))->where('is_active', true);
+        $districtIds = DB::table('mstr_faskes_villages as fv')
+            ->join('reg_villages as v', 'fv.village_id', '=', 'v.id')
+            ->when($user->hasRole('puskesmas') && !$user->hasRole('admin') && $user->puskesmas_id, fn ($q) => $q->where('fv.faskes_id', $user->puskesmas_id))
+            ->distinct()
+            ->pluck('v.district_id');
+
+        $districts = DB::table('reg_districts')
+            ->whereIn('id', $districtIds)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $villagesQuery = DB::table('reg_villages as v')
+            ->join('mstr_faskes_villages as fv', 'v.id', '=', 'fv.village_id')
+            ->select(['v.id', 'v.name', 'v.district_id'])
+            ->distinct()
+            ->orderBy('v.name');
+
+        if ($user->hasRole('puskesmas') && !$user->hasRole('admin') && $user->puskesmas_id) {
+            $villagesQuery->where('fv.faskes_id', $user->puskesmas_id);
+        }
+        $villages = $villagesQuery->get();
+
+        $kaderQuery = User::whereHas('role', fn ($q) => $q->where('code', 'kader')->orWhere('name', 'kader'))
+            ->where('is_active', true);
         if ($user->hasRole('puskesmas') && !$user->hasRole('admin')) {
             $kaderQuery->where('puskesmas_id', $user->puskesmas_id);
         }
