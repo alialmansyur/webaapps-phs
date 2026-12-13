@@ -766,6 +766,8 @@ class ReportMetricsService
                 'unhealthyIndividuals' => $totUnhealthy,
                 'avgHealthyPct' => round($overallIks),
                 'targetValue' => $targetValue,
+                'totalDistricts' => $formattedAll->pluck('districtId')->filter()->unique()->count(),
+                'totalPuskesmas' => $formattedAll->pluck('puskesmasId')->filter()->unique()->count(),
                 'totalVillages' => $totalRecords,
             ],
             'indicators' => $indicators,

@@ -46,10 +46,17 @@ export function DataTable({
           </tbody>
         </table>
       </div>
-      {meta ? (
+      {meta ? (() => {
+        const total = Number(meta.total ?? 0)
+        const perPage = Number(meta.perPage ?? 10)
+        const currentPage = Number(meta.page ?? 1)
+        const from = meta.from ?? (total === 0 ? 0 : (currentPage - 1) * perPage + 1)
+        const to = meta.to ?? (total === 0 ? 0 : Math.min(currentPage * perPage, total))
+
+        return (
         <div className="bg-slate-50 dark:bg-slate-900/30 px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex flex-col gap-3 md:flex-row md:items-center md:justify-between text-sm">
           <div className="text-slate-600 dark:text-slate-300 font-medium">
-            Menampilkan <span className="font-bold text-slate-900 dark:text-white">{meta.from}</span> - <span className="font-bold text-slate-900 dark:text-white">{meta.to}</span> dari <span className="font-bold text-slate-900 dark:text-white">{meta.total}</span> data
+            Menampilkan <span className="font-bold text-slate-900 dark:text-white">{from}</span> - <span className="font-bold text-slate-900 dark:text-white">{to}</span> dari <span className="font-bold text-slate-900 dark:text-white">{total}</span> data
           </div>
           <div className="flex flex-wrap gap-1 items-center">
             <button
@@ -111,7 +118,8 @@ export function DataTable({
             </button>
           </div>
         </div>
-      ) : pagination ? (
+        )
+      })() : pagination ? (
         <div className="bg-slate-50 dark:bg-slate-900/30 px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-sm">
           <div className="text-slate-600 dark:text-slate-300 font-medium">
             Menampilkan <span className="font-bold text-slate-900 dark:text-white">1</span> - <span className="font-bold text-slate-900 dark:text-white">10</span> dari <span className="font-bold text-slate-900 dark:text-white">97</span> data

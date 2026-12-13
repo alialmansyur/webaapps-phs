@@ -135,6 +135,7 @@ class AuthService
     private function buildMenuTree(Collection $menus): array
     {
         return $menus
+            ->filter(fn ($menu) => !($menu->parent_id === null && empty($menu->path)))
             ->sortBy(fn ($menu) => sprintf(
                 '%05d-%05d-%s',
                 $menu->parent?->sort_order ?? $menu->sort_order,
